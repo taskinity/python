@@ -248,6 +248,18 @@ class SshDeployBrokerTests(unittest.TestCase):
             finally:
                 srv.shutdown()
 
+    def test_srp_split_reexports_and_line_budgets(self) -> None:
+        from taskinity import ssh_ca_signer, ssh_deploy_broker
+
+        self.assertIs(ssh_deploy_broker.sign_public_key_with_ca, ssh_ca_signer.sign_public_key_with_ca)
+        self.assertIs(ssh_deploy_broker.BrokerError, ssh_ca_signer.BrokerError)
+        self.assertIs(ssh_deploy_broker.ephemeral_ram_ca_key, ssh_ca_signer.ephemeral_ram_ca_key)
+        pkg_dir = Path(ssh_deploy_broker.__file__).resolve().parent
+        signer_lines = len((pkg_dir / "ssh_ca_signer.py").read_text(encoding="utf-8").splitlines())
+        broker_lines = len((pkg_dir / "ssh_deploy_broker.py").read_text(encoding="utf-8").splitlines())
+        self.assertLessEqual(signer_lines, 330)
+        self.assertLessEqual(broker_lines, 380)
+
 
 if __name__ == "__main__":
     unittest.main()
