@@ -43,6 +43,7 @@ all = ["pandas", "loguru", "pydantic", "requests", "nltk", "streamlit", "fastapi
 
 [tool.poetry.scripts]
 taskinity = "taskinity.cli:main"
+ecosys-deploy-cert = "taskinity.deploy_cert:main"
 
 [build-system]
 requires = ["poetry-core>=1.0.0"]
