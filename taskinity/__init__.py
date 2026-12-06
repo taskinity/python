@@ -1,133 +1,109 @@
 """
 Taskinity - Intelligent Task Orchestration Framework.
 
-Taskinity is a modern framework for defining, managing, and monitoring task flows
-using an intuitive DSL and Python decorators. It provides tools for workflow visualization,
-parallel execution, scheduling, and integration with external systems.
+Provides:
+- PersonAuth (RFC 8628), Lockerless credential leases, and 18 Git + operational ticketing connectors
+- Canonical [domain]/[org]/[project] layout for operational (non-Git) & Git Planfile projects
+- OQLLM process orchestration, interactive CLI shell, MCP stdio server, loopback REST API & Wellman URI adapter
+- Legacy Flow DSL decorators, visualization, scheduling, and parallel execution (when optional extras are installed)
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
-# Core functionality
-from taskinity.core.taskinity_core import task, flow, run_flow_from_dsl, parse_dsl, FlowStatus, REGISTRY
-from taskinity.parallel_executor import run_parallel_flow_from_dsl, ParallelFlowExecutor
+# Zero-dependency platform modules
+from taskinity.layout import (  # noqa: F401
+    ProjectCoordinate,
+    init_project,
+    parse_coordinate,
+    plan_migrate_legacy,
+    scan_workspace,
+    workspace_path,
+)
+from taskinity.oqllm_bridge import OQLLMClient, orchestrate_queue, plan_ticket_process  # noqa: F401
+from taskinity.personauth import PersonAuthDeviceClient, PersonAuthError  # noqa: F401
+from taskinity.platforms import PLATFORMS, list_platforms  # noqa: F401
 
-# Visualization and monitoring
-from taskinity.flow_visualizer import generate_mermaid_from_dsl, generate_ascii_diagram, visualize_flow
-from taskinity.execution_visualizer import visualize_execution, generate_execution_report
-
-# Scheduling and automation
-from taskinity.flow_scheduler import FlowSchedule, create_schedule, list_schedules, delete_schedule, start_scheduler, stop_scheduler, FlowScheduler
-
-# Notifications
-from taskinity.notification_service import notify_flow_status, configure_notifications, test_notification
-
-# Data processing
-from taskinity.data_processors import DataProcessor, CSVProcessor, JSONProcessor, DatabaseProcessor
-from taskinity.data_transformers import DataTransformer, FilterTransformer, MapTransformer, ReduceTransformer
-
-# API integration
-from taskinity.api_client import APIClient, RESTClient, GraphQLClient, WebSocketClient
-
-# API and web interface
+# Optional legacy Flow DSL functionality (may require pandas/schedule/loguru/requests)
 try:
-    from taskinity.api import TaskinityAPI, expose_flow, unexpose_flow, run_api_server
+    from taskinity.core.taskinity_core import FlowStatus, REGISTRY, flow, parse_dsl, run_flow_from_dsl, task  # noqa: F401
+    from taskinity.parallel_executor import ParallelFlowExecutor, run_parallel_flow_from_dsl  # noqa: F401
 except ImportError:
-    pass  # FastAPI not installed
+    pass
 
 try:
-    from taskinity.dashboard import run_dashboard
+    from taskinity.flow_visualizer import generate_ascii_diagram, generate_mermaid_from_dsl, visualize_flow  # noqa: F401
+    from taskinity.execution_visualizer import generate_execution_report, visualize_execution  # noqa: F401
 except ImportError:
-    pass  # Streamlit not installed
-
-# Utils and examples
-from taskinity.utils import timed_execution, retry, cache_result, setup_logger, validate_json, validate_schema
-from taskinity.examples import list_examples, list_templates, create_examples_directory, create_templates_directory
-
-# Extensions
-try:
-    from taskinity.extensions.mermaid_converter import convert_to_mermaid, export_as_svg, export_as_png
-except ImportError:
-    pass  # Optional dependencies not installed
+    pass
 
 try:
-    from taskinity.extensions.code_converter import convert_code_to_taskinity, analyze_code_structure
+    from taskinity.flow_scheduler import (  # noqa: F401
+        FlowSchedule,
+        FlowScheduler,
+        create_schedule,
+        delete_schedule,
+        list_schedules,
+        start_scheduler,
+        stop_scheduler,
+    )
 except ImportError:
-    pass  # Optional dependencies not installed
+    pass
+
+try:
+    from taskinity.notification_service import configure_notifications, notify_flow_status, test_notification  # noqa: F401
+except ImportError:
+    pass
+
+try:
+    from taskinity.data_processors import CSVProcessor, DataProcessor, DatabaseProcessor, JSONProcessor  # noqa: F401
+    from taskinity.data_transformers import DataTransformer, FilterTransformer, MapTransformer, ReduceTransformer  # noqa: F401
+except ImportError:
+    pass
+
+try:
+    from taskinity.api_client import APIClient, GraphQLClient, RESTClient, WebSocketClient  # noqa: F401
+except (ImportError, NameError):
+    pass
+
+try:
+    from taskinity.api import TaskinityAPI, expose_flow, run_api_server, unexpose_flow  # noqa: F401
+except ImportError:
+    pass
+
+try:
+    from taskinity.dashboard import run_dashboard  # noqa: F401
+except ImportError:
+    pass
+
+try:
+    from taskinity.utils import cache_result, retry, setup_logger, timed_execution, validate_json, validate_schema  # noqa: F401
+    from taskinity.examples import create_examples_directory, create_templates_directory, list_examples, list_templates  # noqa: F401
+except ImportError:
+    pass
+
+try:
+    from taskinity.extensions.mermaid_converter import convert_to_mermaid, export_as_png, export_as_svg  # noqa: F401
+except ImportError:
+    pass
+
+try:
+    from taskinity.extensions.code_converter import analyze_code_structure, convert_code_to_taskinity  # noqa: F401
+except ImportError:
+    pass
 
 __all__ = [
-    # Core
-    "task",
-    "flow",
-    "run_flow_from_dsl",
-    "parse_dsl",
-    "save_dsl",
-    "load_dsl",
-    "list_dsl_files",
-    "list_flows",
-    "run_parallel_flow_from_dsl",
-    "ParallelFlowExecutor",
-    
-    # Visualization
-    "generate_mermaid_from_dsl",
-    "generate_ascii_diagram",
-    "visualize_flow",
-    "visualize_execution",
-    "generate_execution_report",
-    
-    # Scheduling
-    "FlowSchedule",
-    "create_schedule",
-    "list_schedules",
-    "delete_schedule",
-    "start_scheduler",
-    "stop_scheduler",
-    "FlowScheduler",
-    
-    # Notifications
-    "notify_flow_status",
-    "configure_notifications",
-    "test_notification",
-    
-    # Data Processing
-    "DataProcessor",
-    "CSVProcessor",
-    "JSONProcessor",
-    "DatabaseProcessor",
-    "DataTransformer",
-    "FilterTransformer",
-    "MapTransformer",
-    "ReduceTransformer",
-    
-    # API Integration
-    "APIClient",
-    "RESTClient",
-    "GraphQLClient",
-    "WebSocketClient",
-    
-    # API and Web
-    "TaskinityAPI",
-    "expose_flow",
-    "unexpose_flow",
-    "run_api_server",
-    "run_dashboard",
-    
-    # Utils and Examples
-    "timed_execution",
-    "retry",
-    "cache_result",
-    "setup_logger",
-    "validate_json",
-    "validate_schema",
-    "list_examples",
-    "list_templates",
-    "create_examples_directory",
-    "create_templates_directory",
-    
-    # Extensions
-    "convert_to_mermaid",
-    "export_as_svg",
-    "export_as_png",
-    "convert_code_to_taskinity",
-    "analyze_code_structure",
+    "__version__",
+    "PLATFORMS",
+    "list_platforms",
+    "ProjectCoordinate",
+    "parse_coordinate",
+    "workspace_path",
+    "init_project",
+    "scan_workspace",
+    "plan_migrate_legacy",
+    "PersonAuthDeviceClient",
+    "PersonAuthError",
+    "OQLLMClient",
+    "plan_ticket_process",
+    "orchestrate_queue",
 ]
