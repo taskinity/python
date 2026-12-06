@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 
 # Import funkcji z Taskinity
 from taskinity.core.taskinity_core import run_flow_from_dsl, parse_dsl
+from taskinity.flow_dsl import load_dsl
 
 # Opcjonalny import równoległego wykonawcy
 try:
@@ -49,6 +50,14 @@ os.makedirs(DSL_DIR, exist_ok=True)
 # Globalna flaga do kontroli wątku planowania
 scheduler_running = False
 scheduler_thread = None
+
+
+def _save_schedule(schedule_obj: "FlowSchedule") -> None:
+    """Late-import save_schedule to avoid circular dependency while preserving monkeypatching."""
+    from taskinity.flow_scheduler import save_schedule
+
+    save_schedule(schedule_obj)
+
 
 class FlowSchedule:
     """Klasa reprezentująca zaplanowane wykonanie przepływu."""
@@ -232,7 +241,7 @@ class FlowSchedule:
             self.calculate_next_run()
             
             # Zapisanie zaktualizowanego harmonogramu
-            save_schedule(self)
+            _save_schedule(self)
             
             return {
                 "status": "SUCCESS",
@@ -266,7 +275,7 @@ class FlowSchedule:
             self.calculate_next_run()
             
             # Zapisanie zaktualizowanego harmonogramu
-            save_schedule(self)
+            _save_schedule(self)
             
             return {
                 "status": "ERROR",

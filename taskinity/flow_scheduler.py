@@ -221,8 +221,6 @@ def unregister_schedule_job(schedule_id: str):
 
 def run_scheduler():
     """Uruchamia wątek planowania."""
-    global scheduler_running
-    
     while scheduler_running:
         schedule.run_pending()
         time.sleep(1)
@@ -258,7 +256,7 @@ def start_scheduler():
 
 def stop_scheduler():
     """Zatrzymuje planowanie zadań."""
-    global scheduler_running, scheduler_thread
+    global scheduler_running
     
     if not scheduler_running:
         logger.warning("Planer nie jest uruchomiony")
