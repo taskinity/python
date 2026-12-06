@@ -289,3 +289,15 @@ class TestRunFlowFromDSL:
                 # Run the flow and expect an error
                 with pytest.raises(ValueError, match="Task 1 error"):
                     run_flow_from_dsl(sample_dsl)
+
+
+def test_flow_dsl_srp_split_and_line_budgets() -> None:
+    from pathlib import Path
+    from taskinity import flow_dsl, flow_dsl_parser
+
+    for attr in ("FlowStatus", "parse_dsl", "save_flow", "load_flow", "list_flows", "save_dsl", "load_dsl", "list_dsl_files"):
+        assert getattr(flow_dsl, attr) is getattr(flow_dsl_parser, attr)
+
+    pkg_dir = Path(flow_dsl.__file__).resolve().parent
+    assert len((pkg_dir / "flow_dsl.py").read_text(encoding="utf-8").splitlines()) <= 390
+    assert len((pkg_dir / "flow_dsl_parser.py").read_text(encoding="utf-8").splitlines()) <= 265
