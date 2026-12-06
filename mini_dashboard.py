@@ -4,6 +4,7 @@ Mini Dashboard dla taskinity - prosty interfejs do monitorowania przepływów.
 """
 import os
 import json
+import logging
 from pathlib import Path
 from typing import Dict, List, Any, Optional
 from datetime import datetime
@@ -23,6 +24,8 @@ from flow_dsl import (
     parse_dsl, load_dsl, list_dsl_files, list_flows, 
     run_flow_from_dsl, save_dsl
 )
+
+logger = logging.getLogger("taskinity.mini_dashboard")
 
 # Import nowych modułów (jeśli są dostępne)
 try:
