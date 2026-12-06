@@ -1,5 +1,7 @@
 # Taskinity - Intelligent Task Orchestration Framework
 
+> **Nowa platforma `taskinity.com` (v0.2.0):** integracja **PersonAuth** (RFC 8628), **Lockerless** (`lease.issue`), **18 platform ticketowych i Git** w strukturze **`[domain]/[org]/[project]`**, obsługa **projektów operacyjnych bez `.git` przez Planfile**, orkiestracja procesów przez **OQLLM**, **CLI Shell**, **MCP (stdio)**, **REST API + OpenAPI 3.1** oraz **Wellman URI**. Zobacz: [docs/INTEGRATION-GUIDE.md](./docs/INTEGRATION-GUIDE.md).
+
 Taskinity is a modern framework for defining, managing, and monitoring task flows using an intuitive DSL and Python decorators. Designed with simplicity and efficiency in mind, Taskinity offers significantly less overhead than Prefect, Airflow, or Luigi, working instantly without complicated configuration.
 
 ![Taskinity Logo](./assets/taskinity-logo.svg)
