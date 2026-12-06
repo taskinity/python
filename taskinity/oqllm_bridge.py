@@ -62,15 +62,27 @@ class OQLLMClient:
         *,
         timeout: float = 15.0,
         transport: Transport | None = None,
+        trace_id: str | None = None,
     ) -> None:
         raw_ep = endpoint or os.environ.get("OQLLM_ENDPOINT") or DEFAULT_OQLLM_ENDPOINT
         self.endpoint = _check_endpoint(raw_ep)
         self.api_key = (api_key or os.environ.get("OQLLM_API_KEY") or "").strip()
         self.timeout = float(timeout)
         self.transport = transport or _http_transport
+        self.trace_id = (trace_id or os.environ.get("TASKINITY_URIBUS_TRACE_ID") or "").strip() or None
 
-    def _call(self, method: str, path: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    def _call(
+        self,
+        method: str,
+        path: str,
+        payload: dict[str, Any] | None = None,
+        *,
+        trace_id: str | None = None,
+    ) -> dict[str, Any]:
         headers = {"Accept": "application/json", "User-Agent": "taskinity-oqllm"}
+        effective_trace = (trace_id or self.trace_id or "").strip()
+        if effective_trace:
+            headers["X-UriBus-Trace-Id"] = effective_trace
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
         body = None
@@ -95,13 +107,21 @@ class OQLLMClient:
     def models(self) -> dict[str, Any]:
         return self._call("GET", "/v1/models")
 
-    def route(self, query: str, *, channel: str = "nl", autonomy_mode: str = "suggest") -> dict[str, Any]:
+    def route(
+        self,
+        query: str,
+        *,
+        channel: str = "nl",
+        autonomy_mode: str = "suggest",
+        trace_id: str | None = None,
+    ) -> dict[str, Any]:
         if autonomy_mode != "suggest":
             raise ValueError("Only suggest autonomy_mode is supported by OQLLM route proposals")
         return self._call(
             "POST",
             "/v1/poa/route",
             {"query": query, "format": channel, "autonomy_mode": autonomy_mode},
+            trace_id=trace_id,
         )
 
     def generate_oql(self, intent: str, *, devices: list[str] | None = None) -> dict[str, Any]:

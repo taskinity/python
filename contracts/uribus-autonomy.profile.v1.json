@@ -1,0 +1,87 @@
+{
+  "schema": "wellmanifest.logs/uribus-autonomy-profile/v1",
+  "version": "1.0.0",
+  "extendsProfile": "wellmanifest.logs/uritime-integration-profile/v1",
+  "busArchitecture": {
+    "uriScheme": "proc",
+    "canonicalPrefix": "proc://uribus/",
+    "requirePlanToLogPair": true,
+    "forbidDirectUrtlogBypass": true,
+    "requireSharedHostLedger": true,
+    "forbidIsolatedContainerLedger": true,
+    "requireBucketedIdempotencyForPolls": true,
+    "minReadPollIdempotencyWindowSec": 60
+  },
+  "routeFamilies": {
+    "requiredFamilies": [
+      "app",
+      "code",
+      "decision",
+      "delegation",
+      "device",
+      "eval",
+      "permissions",
+      "registry",
+      "sandbox",
+      "system",
+      "task",
+      "telemetry"
+    ],
+    "canonicalCoreRoutes": [
+      "proc://uribus/system/ping",
+      "proc://uribus/permissions/check",
+      "proc://uribus/delegation/compile",
+      "proc://uribus/delegation/authorize",
+      "proc://uribus/registry/search",
+      "proc://uribus/registry/poa",
+      "proc://uribus/task/plan",
+      "proc://uribus/task/execute",
+      "proc://uribus/task/status",
+      "proc://uribus/decision/d1",
+      "proc://uribus/eval/record",
+      "proc://uribus/metrics/plan-to-log",
+      "proc://uribus/sandbox/last-check",
+      "proc://taskinity/platforms/list",
+      "proc://taskinity/workspace/resolve",
+      "proc://taskinity/workspace/scan",
+      "proc://taskinity/tickets/list",
+      "proc://taskinity/processes/queue",
+      "proc://taskinity/oqllm/plan",
+      "proc://taskinity/oqllm/route"
+    ],
+    "forbiddenBusRoutes": [
+      "proc://uribus/brief/get"
+    ],
+    "forbidHandlerShadowing": true
+  },
+  "accessAndDelegation": {
+    "accessContextFailClosed": true,
+    "requireExplicitRoleAllowlist": true,
+    "forbidWildcardRoles": true,
+    "requireCryptographicGrantVerification": true,
+    "requireRevocationSync": true,
+    "vaultRedactionDefault": true,
+    "forbidUnboundReplay": true
+  },
+  "storageAndCqrs": {
+    "hotStoreMode": "sqlite-wal-or-lmdb",
+    "cqrsReplicatorReadOnly": true,
+    "requireHashChainVerificationOnReplicate": true,
+    "requireAtomicWatermark": true,
+    "forbidDirectSqliteMutationByConsumers": true
+  },
+  "autonomyBoundaries": {
+    "busGrantsExecutionAuthority": false,
+    "busGrantsLeaseAuthority": false,
+    "busGrantsMergeAuthority": false,
+    "requireIndependentValidatorForMerge": true,
+    "recordHumanOverrideDistinctly": true
+  },
+  "verification": {
+    "requireNegativeBoundaryTests": true,
+    "requirePlanToLogRatioTests": true,
+    "requireLiveSmokeVerification": true,
+    "forbidPytestMarkSkip": true,
+    "forbidSecretLikeTestLiterals": true
+  }
+}
