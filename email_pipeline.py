@@ -426,7 +426,7 @@ class EmailProcessor:
         # Zapisz pełną wiadomość do pliku
         email_file = EMAILS_DIR / f"{msg_id.decode('utf-8')}.eml"
         with open(email_file, "wb") as f:
-            f.write(raw_email)
+            f.write(email_message.as_bytes())
         
         logger.info(f"Przetworzono wiadomość: {subject} od {from_email}")
         
