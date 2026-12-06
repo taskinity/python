@@ -51,6 +51,16 @@ from .platforms import (
 )
 from .rest_api import serve_rest
 from .shell import run_shell
+from .ssh_deploy_broker import (
+    DEFAULT_CA_ENTRY,
+    DEFAULT_CA_ORIGIN,
+    DEFAULT_DERIVED_REF,
+    DEFAULT_SCOPE,
+    DEFAULT_SERVICE_REF,
+    DEFAULT_SSH_TARGET,
+    build_service_manifest,
+    serve_deploy_broker,
+)
 from .wellman_uri import invoke_uri
 
 PLATFORM_COMMANDS = frozenset(
@@ -65,6 +75,7 @@ PLATFORM_COMMANDS = frozenset(
         "rest",
         "mcp",
         "uri",
+        "deploy-broker",
     }
 )
 
@@ -238,6 +249,21 @@ def build_parser() -> argparse.ArgumentParser:
     uri_p.add_argument("payload", nargs="?", default="{}")
     uri_p.add_argument("--root", default=".")
     uri_p.add_argument("--oqllm-endpoint", default=None)
+
+    # deploy-broker
+    broker_p = sub.add_parser("deploy-broker", help="Start Twinerd/TellMesh SSH & Deploy Broker backed by Lockerless SSH CA.")
+    broker_p.add_argument("--host", default="127.0.0.1")
+    broker_p.add_argument("--port", type=int, default=9443)
+    broker_p.add_argument("--scope", default=DEFAULT_SCOPE)
+    broker_p.add_argument("--service-ref", default=DEFAULT_SERVICE_REF)
+    broker_p.add_argument("--derived-ref", default=DEFAULT_DERIVED_REF)
+    broker_p.add_argument("--ca-entry", default=DEFAULT_CA_ENTRY)
+    broker_p.add_argument("--ca-origin", default=DEFAULT_CA_ORIGIN)
+    broker_p.add_argument("--lockerless-url", default=None)
+    broker_p.add_argument("--ssh-target", default=DEFAULT_SSH_TARGET)
+    broker_p.add_argument("--known-hosts", default=None)
+    broker_p.add_argument("--derived-token-env", default="TASKINITY_BROKER_DERIVED_TOKEN")
+    broker_p.add_argument("--print-manifest", action="store_true")
 
     return parser
 
@@ -471,6 +497,36 @@ def main(argv: list[str] | None = None) -> int:
         client = OQLLMClient(endpoint=args.oqllm_endpoint)
         res = invoke_uri(args.target_uri, payload, workspace_root=args.root, oqllm_client=client)
         print(json.dumps(res, indent=2, ensure_ascii=False))
+        return 0
+
+    if args.group == "deploy-broker":
+        if args.print_manifest:
+            manifest = build_service_manifest(
+                base_url=f"http://{args.host}:{args.port}",
+                scope=args.scope,
+                service_ref=args.service_ref,
+                derived_ref=args.derived_ref,
+                ca_entry=args.ca_entry,
+                ca_origin=args.ca_origin,
+            )
+            print(json.dumps(manifest, indent=2, ensure_ascii=False))
+            return 0
+        import os
+
+        tok = os.environ.get(args.derived_token_env, "").strip() or None
+        serve_deploy_broker(
+            host=args.host,
+            port=args.port,
+            scope=args.scope,
+            service_ref=args.service_ref,
+            derived_ref=args.derived_ref,
+            ca_entry=args.ca_entry,
+            ca_origin=args.ca_origin,
+            ssh_target=args.ssh_target,
+            known_hosts_path=args.known_hosts,
+            derived_token=tok,
+            lockerless_url=args.lockerless_url,
+        )
         return 0
 
     return 2
