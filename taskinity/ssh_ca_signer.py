@@ -35,8 +35,8 @@ DEFAULT_CA_ORIGIN = "https://prototypowanie.pl"
 DEFAULT_SSH_TARGET = "deploy@prototypowanie.pl"
 MAX_ARCHIVE_BYTES = 134_217_728  # 128 MiB
 
-SCOPE_RE = re.compile(r"^scope://[a-z0-9.-]+/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
-SERVICE_RE = re.compile(r"^service://[a-z0-9.-]+/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
+SCOPE_RE = re.compile(r"^scope://[a-z0-9.-]+/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+){0,2}$")
+SERVICE_RE = re.compile(r"^service://[a-z0-9.-]+/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+){1,3}$")
 TICKET_RE = re.compile(r"^ticket-[0-9]{3,}$")
 PUBKEY_RE = re.compile(r"^(ssh-ed25519|ecdsa-sha2-nistp256|ssh-rsa) [A-Za-z0-9+/=]{16,}(?: [^\r\n\x00]{1,128})?$")
 TTL_RE = re.compile(r"^[1-9][0-9]{0,3}[sm]$")

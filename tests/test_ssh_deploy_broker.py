@@ -108,6 +108,19 @@ class SshDeployBrokerTests(unittest.TestCase):
         self.assertEqual(manifest["allowed_domains"], list(ALLOWED_DOMAINS))
         self.assertNotIn("secret", json.dumps(manifest).lower())
 
+    def test_workspace_and_user_tiers_are_accepted(self) -> None:
+        for scope in (
+            "scope://twinerd.com/taskinity/prod/vm-01",
+            "scope://twinerd.com/taskinity/prod/vm-01/tom",
+        ):
+            config = validate_broker_config(
+                scope=scope,
+                service_ref=f"{scope.replace('scope://', 'service://')}/deploy-broker",
+                derived_ref="derived-vm-01-broker",
+                ca_entry="plesk-ssh-ca",
+            )
+            self.assertEqual(config["scope"], scope)
+
     def test_ram_ca_key_cleanup_and_signing(self) -> None:
         leaked_path: Path | None = None
         with ephemeral_ram_ca_key(self.ca_b64) as key_path:
