@@ -302,7 +302,10 @@ class _Sync:
             self._report("conflict", local_id, remote_id, fields=conflicts)
         if to_remote and self.push:
             if not self.dry_run:
-                remote = self.client.update_ticket(self.project, remote_id, **to_remote)
+                # A server that counts revisions refuses the change if the ticket was edited after it was read.
+                remote = self.client.update_ticket(
+                    self.project, remote_id, **to_remote, expected_revision=remote.get("revision")
+                )
                 for field in to_remote:
                     link["local"][field], link["remote"][field] = mine[field], _merged(remote)[field]
                 _save_state(self.state_path, self.state)

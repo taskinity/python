@@ -272,6 +272,24 @@ def test_api_url_and_token_rules(monkeypatch):
     assert resolve_api_token("https://other.example/v1", {"TASKINITY_API_TOKEN": "own"}) == "own"
 
 
+def test_revision_is_sent_with_a_change(local):
+    row = {"id": "PLF-001", "title": "T", "status": "open", "priority": "normal", "revision": 7}
+    sent = []
+
+    def transport(method, url, headers, body):
+        if method == "GET":
+            return 200, json.dumps({"tickets": [row]}).encode()
+        sent.append(json.loads(body))
+        return 409, b'{"error": "revision_conflict"}'
+
+    client = TaskinityRemoteClient(token="t", transport=transport)
+    apply(local, client)
+    store.update_ticket(local, store.list_tickets(local)[0]["id"], title="New")
+    report = apply(local, client)
+    assert sent == [{"title": "New", "expected_revision": 7}]
+    assert not report["ok"] and report["counts"] == {"error": 1}
+
+
 def test_cli(local, server, monkeypatch, capsys):
     monkeypatch.setenv("TASKINITY_API_TOKEN", "t")
     api = ["--project", PROJECT, "--api-url", server.api_url]

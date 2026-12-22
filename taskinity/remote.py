@@ -132,7 +132,10 @@ class TaskinityRemoteClient:
         ticket = payload.get("ticket")
         if not isinstance(ticket, dict) or not _TICKET_ID_RE.fullmatch(str(ticket.get("id") or "")):
             raise RemoteAPIError("The API returned a ticket without a valid ID", error="invalid_response")
-        return _normalize_ticket(ticket)
+        normalized = _normalize_ticket(ticket)
+        if isinstance(ticket.get("revision"), int):
+            normalized["revision"] = ticket["revision"]
+        return normalized
 
     def health(self) -> dict[str, Any]:
         return self._request("GET", "/health")
