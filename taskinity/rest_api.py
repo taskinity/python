@@ -41,7 +41,7 @@ def build_openapi_spec() -> dict[str, Any]:
         "openapi": "3.1.0",
         "info": {
             "title": "Taskinity Platform REST API",
-            "version": "0.2.0",
+            "version": "0.3.0",
             "description": "Universal ticketing, [domain]/[org]/[project] workspaces, Planfile (Non-Git & Git) and OQLLM orchestration.",
         },
         "paths": {

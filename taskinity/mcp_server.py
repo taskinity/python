@@ -321,7 +321,7 @@ class TaskinityMCPServer:
                 "result": {
                     "protocolVersion": "2024-11-05",
                     "capabilities": {"tools": {}, "resources": {}},
-                    "serverInfo": {"name": "taskinity", "version": "0.2.0"},
+                    "serverInfo": {"name": "taskinity", "version": "0.3.0"},
                 },
             }
 

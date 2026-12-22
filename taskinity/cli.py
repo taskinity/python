@@ -23,6 +23,7 @@ def main(argv: list[str] | None = None) -> int:
             "  vault      Inspect Lockerless entries for 18 Git & operational platforms\n"
             "  workspace  Manage [domain]/[org]/[project] workspaces (operational & Git)\n"
             "  tickets    Manage & sync Planfile tickets (works without .git)\n"
+            "  remote     Use tickets on api.taskinity.com and sync them with a local Planfile\n"
             "  planfile   Run planfile CLI with leased Lockerless credentials\n"
             "  oqllm      Plan and orchestrate Planfile tickets via OQLLM\n"
             "  shell      Interactive / pipeable CLI shell\n"

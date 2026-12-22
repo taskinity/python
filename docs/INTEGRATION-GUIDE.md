@@ -61,3 +61,34 @@ TASKINITY_WORKSPACE_ROOT=~/workspaces TASKINITY_MCP_ALLOW_MUTATION=1 taskinity m
 # Wellman URI process
 taskinity uri proc://taskinity/processes/queue '{"project":"ops.taskinity.com/finance/invoicing"}' --root ~/workspaces
 ```
+
+## 5. Zdalne API `api.taskinity.com` i synchronizacja z lokalnym Planfile
+
+```bash
+pip install 'taskinity[planfile]'
+taskinity auth login
+
+# Odczyt i zmiana ticketów na serwerze
+taskinity remote status
+taskinity remote list --project github.com/acme/app
+taskinity remote create --project github.com/acme/app --title "Nowe zadanie"
+
+# Podgląd synchronizacji (niczego nie zapisuje), a potem zapis
+taskinity remote sync --project github.com/acme/app --path ~/src/app
+taskinity remote sync --project github.com/acme/app --path ~/src/app --apply
+```
+
+- **Kierunek:** `--direction pull|push|both` (domyślnie `both`). `--label` ogranicza, które nowe tickety są kopiowane.
+- **Zakres:** nowe, niezamknięte tickety z bieżącego sprintu. Potem scalane są tytuł, status i priorytet. Pozostałe pola
+  są kopiowane tylko przy tworzeniu ticketu. Synchronizacja niczego nie usuwa.
+- **Konflikty:** gdy to samo pole zmieniło się po obu stronach, ticket jest zgłaszany i pozostaje bez zmian. Wybór strony:
+  `--conflict local|remote`. Status ticketu `in_progress` lub zamkniętego nigdy nie jest zmieniany lokalnie z serwera.
+- **Wykonywanie:** tickety pobrane z serwera dostają `executor=human`, bez procesów URI i etykiet uruchamiających agentów.
+  `--accept-executor` zachowuje te dane. Używaj go tylko wtedy, gdy ufasz każdemu, kto może pisać do projektu.
+- **Token:** `TASKINITY_API_TOKEN` albo zapisane logowanie. Zapisany token jest wysyłany tylko do `taskinity.com`, jego
+  subdomen i localhost. Inny adres API ustawia `TASKINITY_API_URL` lub `--api-url`.
+- **Stan:** powiązania ID są w `.planfile/taskinity-remote.json`. Nie usuwaj tego pliku.
+- **Kody wyjścia:** `0` – zgodne, `1` – błąd, `2` – konflikty do rozstrzygnięcia.
+
+Zapis wymaga serwera z obsługą `POST` i `PATCH` dla ticketów. Jeśli serwer umie tylko czytać, polecenie kończy się błędem
+`write_unsupported`. Do prób lokalnych służy `taskinity rest --root ~/workspaces` z `--api-url http://127.0.0.1:8765`.

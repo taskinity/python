@@ -8,7 +8,7 @@ Provides:
 - Legacy Flow DSL decorators, visualization, scheduling, and parallel execution (when optional extras are installed)
 """
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 # Zero-dependency platform modules
 from taskinity.layout import (  # noqa: F401
@@ -22,6 +22,8 @@ from taskinity.layout import (  # noqa: F401
 from taskinity.oqllm_bridge import OQLLMClient, orchestrate_queue, plan_ticket_process  # noqa: F401
 from taskinity.personauth import PersonAuthDeviceClient, PersonAuthError  # noqa: F401
 from taskinity.platforms import PLATFORMS, list_platforms  # noqa: F401
+from taskinity.remote import RemoteAPIError, RemoteWriteUnsupported, TaskinityRemoteClient  # noqa: F401
+from taskinity.remote_sync import SyncError, sync_remote  # noqa: F401
 
 # Optional legacy Flow DSL functionality (may require pandas/schedule/loguru/requests)
 try:
