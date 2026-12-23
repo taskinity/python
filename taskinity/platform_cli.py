@@ -49,6 +49,7 @@ from .platforms import (
     load_platform_overrides,
     resolve_platform_specs,
 )
+from .remote_cli import add_remote_parser, run_remote
 from .rest_api import serve_rest
 from .shell import run_shell
 from .ssh_deploy_broker import (
@@ -76,6 +77,7 @@ PLATFORM_COMMANDS = frozenset(
         "mcp",
         "uri",
         "deploy-broker",
+        "remote",
     }
 )
 
@@ -251,6 +253,8 @@ def build_parser() -> argparse.ArgumentParser:
     uri_p.add_argument("--oqllm-endpoint", default=None)
 
     # deploy-broker
+    add_remote_parser(sub)
+
     broker_p = sub.add_parser("deploy-broker", help="Start Twinerd/TellMesh SSH & Deploy Broker backed by Lockerless SSH CA.")
     broker_p.add_argument("--host", default="127.0.0.1")
     broker_p.add_argument("--port", type=int, default=9443)
@@ -271,6 +275,8 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.group == "remote":
+        return run_remote(args)
     overrides = load_platform_overrides(args.config)
 
     if args.group == "auth":
