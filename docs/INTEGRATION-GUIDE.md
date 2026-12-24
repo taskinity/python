@@ -99,6 +99,20 @@ Plik jest czytany przy każdym żądaniu, więc usunięcie zgody działa od razu
 Zakres musi pasować dokładnie; `expires_at` jest opcjonalne i wymaga strefy czasowej. Serwer nadal słucha tylko
 na `127.0.0.1`. Bez `--require-auth` działa jak dotąd, z pełnym dostępem lokalnego operatora.
 
+### Równoległe zmiany zadania
+
+Każde zadanie ma pole `revision`. Odeślij je w `PATCH` jako `expected_revision`: jeśli ktoś zmienił zadanie po Twoim
+odczycie, serwer odpowie `409 revision_conflict` i nic nie zapisze. Traktuj tę wartość jako nieprzezroczystą. W magazynie
+JSON jest liczbą, a w projekcie z pakietem `planfile` tekstem. Pola `expected_revision` nie można łączyć z `execution_state`
+w projekcie z pakietem `planfile`.
+
+Osoba z samą zgodą `tickets.priority` nie zmieni priorytetu zadania w toku ani zamkniętego (`409 ticket_locked`).
+Historia zadania zapisuje autora jako `personauth:<sub>`.
+
+Projekt, który ma sprinty Planfile (`.planfile/sprints`), wymaga pakietu `planfile`. Gdy nie można go otworzyć, polecenia
+kończą się błędem, a REST odpowiada `503 planfile_unavailable`. Taskinity nie zakłada wtedy drugiego magazynu JSON.
+`TASKINITY_REQUIRE_PLANFILE=1` wymusza to dla wszystkich projektów.
+
 ## 5. Zdalne API `api.taskinity.com` i synchronizacja z lokalnym Planfile
 
 ```bash

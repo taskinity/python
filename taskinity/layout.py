@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from .planfile_bridge import init_store, list_tickets
+from .planfile_bridge import PlanfileUnavailableError, init_store, list_tickets
 
 _SEGMENT_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 _DOMAIN_RE = re.compile(r"^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$")
@@ -297,7 +297,11 @@ def scan_workspace(root: str | Path) -> list[dict[str, Any]]:
             if meta.get("kind") and not has_git:
                 kind = str(meta["kind"])
 
-            tickets = list_tickets(cur_path) if has_planfile else []
+            store_error = ""
+            try:
+                tickets = list_tickets(cur_path) if has_planfile else []
+            except PlanfileUnavailableError:
+                tickets, store_error = [], "planfile_unavailable"
             discovered.append(
                 {
                     "path": str(cur_path),
@@ -316,6 +320,7 @@ def scan_workspace(root: str | Path) -> list[dict[str, Any]]:
                     "ticket_count": len(tickets),
                     "open_ticket_count": sum(1 for t in tickets if t.get("status") == "open"),
                     "oqllm_route": str(meta.get("oqllm_route") or ""),
+                    **({"store_error": store_error} if store_error else {}),
                 }
             )
             continue

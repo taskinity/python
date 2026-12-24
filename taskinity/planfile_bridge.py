@@ -6,12 +6,31 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import threading
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Iterator, Mapping
 
 from .connectors import Transport, create_remote_ticket, list_remote_tickets
 from .platforms import PLATFORMS, resolve_platform_specs
+
+
+ACTIVE_STATUSES = frozenset({"in_progress"})
+TERMINAL_STATUSES = frozenset({"done", "failed", "canceled", "cancelled"})
+ACTIVE_EXECUTION = frozenset({"claimed", "running"})
+
+
+class PlanfileUnavailableError(RuntimeError):
+    """The project keeps its tickets in planfile, which cannot be opened here."""
+
+
+class RevisionConflictError(RuntimeError):
+    """The ticket changed after the caller read it."""
+
+
+class TicketLockedError(RuntimeError):
+    """The ticket is being worked on or closed, so its priority must stay."""
 
 
 def _has_real_planfile() -> bool:
@@ -39,6 +58,22 @@ def _foreign_git_ancestor(project_dir: Path) -> bool:
 
 
 def _open_real_planfile(project_dir: Path) -> Any | None:
+    """The project's planfile, or None when it uses the built-in JSON store.
+
+    A project with planfile sprints, or any project under TASKINITY_REQUIRE_PLANFILE=1, must not
+    fall back to JSON: its tickets would seem to vanish and changes would go to a second store.
+    """
+    pf = _try_open_real_planfile(project_dir)
+    if pf is None:
+        required = os.environ.get("TASKINITY_REQUIRE_PLANFILE", "").strip().lower() in {"1", "true", "yes"}
+        if required or (project_dir / ".planfile" / "sprints").is_dir():
+            raise PlanfileUnavailableError(
+                "This project uses planfile, which cannot be opened here. Run: pip install 'taskinity[planfile]'"
+            )
+    return pf
+
+
+def _try_open_real_planfile(project_dir: Path) -> Any | None:
     if not _has_real_planfile():
         return None
     if _foreign_git_ancestor(project_dir):
@@ -75,6 +110,25 @@ def _save_json_store(project_dir: Path, data: dict[str, Any]) -> None:
     os.replace(tmp, path)
 
 
+@contextmanager
+def _json_store_lock(project_dir: Path) -> Iterator[None]:
+    """One writer at a time. The PHP gateway locks the same file."""
+    path = _json_store_path(project_dir).with_name("taskinity-store.lock")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        import fcntl
+    except ImportError:  # Windows: a single process is assumed
+        with _THREAD_LOCK:
+            yield
+        return
+    with open(path, "a", encoding="utf-8") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        yield
+
+
+_THREAD_LOCK = threading.Lock()
+
+
 def _normalize_ticket(ticket: Any) -> dict[str, Any]:
     if isinstance(ticket, dict):
         return {
@@ -90,6 +144,7 @@ def _normalize_ticket(ticket: Any) -> dict[str, Any]:
             "uri_processes": list(((ticket.get("inputs") or {}).get("uri_processes")) or ticket.get("uri_processes") or []),
             "notes": list(((ticket.get("outputs") or {}).get("notes")) or ticket.get("notes") or []),
             "blocked_by": list(ticket.get("blocked_by") or []),
+            "revision": int(ticket.get("revision") or 1),
         }
 
     status_val = ticket.status.value if hasattr(ticket.status, "value") else str(ticket.status)
@@ -114,7 +169,13 @@ def _normalize_ticket(ticket: Any) -> dict[str, Any]:
         "uri_processes": uri_procs,
         "notes": notes,
         "blocked_by": [str(x) for x in (getattr(ticket, "blocked_by", None) or [])],
+        "revision": _native_revision(ticket),
     }
+
+
+def _native_revision(ticket: Any) -> str:
+    value = getattr(ticket, "updated_at", None)
+    return value.isoformat() if isinstance(value, datetime) else str(value or "")
 
 
 def init_store(project_dir: Path) -> dict[str, Any]:
@@ -215,33 +276,40 @@ def create_ticket(
         ticket, created = pf.create_ticket_deduplicated(title, **kwargs)
         return _normalize_ticket(ticket), bool(created)
 
-    store = _load_json_store(pdir)
-    if dedupe_key:
-        dedupe_lbl = f"dedupe:{dedupe_key}"
-        for existing in store["tickets"]:
-            if dedupe_lbl in (existing.get("labels") or []):
-                return _normalize_ticket(existing), False
-    num = int(store.get("next_id", 1))
-    store["next_id"] = num + 1
-    tid = f"PLF-{num:03d}"
-    row = {
-        "id": tid,
-        "title": title,
-        "description": description,
-        "status": "open",
-        "priority": priority,
-        "sprint": sprint,
-        "labels": clean_labels,
-        "executor_kind": executor_kind,
-        "execution_state": "pending",
-        "uri_processes": list(uri_processes or []),
-        "notes": [],
-        "blocked_by": [],
-        "created_at": _utc_iso(),
-    }
-    store["tickets"].append(row)
-    _save_json_store(pdir, store)
-    return _normalize_ticket(row), True
+    with _json_store_lock(pdir):
+        store = _load_json_store(pdir)
+        if dedupe_key:
+            dedupe_lbl = f"dedupe:{dedupe_key}"
+            for existing in store["tickets"]:
+                if dedupe_lbl in (existing.get("labels") or []):
+                    return _normalize_ticket(existing), False
+        num = int(store.get("next_id", 1))
+        store["next_id"] = num + 1
+        tid = f"PLF-{num:03d}"
+        row = {
+            "id": tid,
+            "title": title,
+            "description": description,
+            "status": "open",
+            "priority": priority,
+            "sprint": sprint,
+            "labels": clean_labels,
+            "executor_kind": executor_kind,
+            "execution_state": "pending",
+            "uri_processes": list(uri_processes or []),
+            "notes": [],
+            "blocked_by": [],
+            "created_at": _utc_iso(),
+            "revision": 1,
+        }
+        store["tickets"].append(row)
+        _save_json_store(pdir, store)
+        return _normalize_ticket(row), True
+
+
+def _check_reprioritizable(ticket: Mapping[str, Any]) -> None:
+    if ticket["status"] in ACTIVE_STATUSES | TERMINAL_STATUSES or ticket["execution_state"] in ACTIVE_EXECUTION:
+        raise TicketLockedError(f"Ticket {ticket['id']} is {ticket['status']}/{ticket['execution_state']}; its priority is locked")
 
 
 def update_ticket(
@@ -254,34 +322,33 @@ def update_ticket(
     note: str | None = None,
     execution_state: str | None = None,
     actor: str = "taskinity",
+    expected_revision: str | int | None = None,
+    only_waiting: bool = False,
 ) -> dict[str, Any] | None:
+    """Change a ticket.
+
+    ``expected_revision`` is the ``revision`` the caller read; if the ticket has changed since, nothing is written.
+    ``only_waiting`` refuses a ticket that is being worked on or is closed.
+    """
     pdir = Path(project_dir)
     pf = _open_real_planfile(pdir)
     if pf is not None:
-        ticket = pf.get_ticket(ticket_id)
-        if ticket is None:
-            return None
-        if status == "done":
-            updated = pf.complete_ticket(ticket_id, note=note, reason="Completed via taskinity", actor=actor)
-            return _normalize_ticket(updated) if updated else None
-        updates: dict[str, Any] = {}
-        if status is not None:
-            updates["status"] = status
-        if priority is not None:
-            updates["priority"] = priority
-        if title is not None:
-            updates["name"] = title
-        if updates:
-            ticket = pf.update_ticket(ticket_id, actor=actor, reason="Updated via taskinity", **updates)
-        if note:
-            ticket = pf.add_ticket_note(ticket_id, note, actor=actor)
-        if execution_state == "ready":
-            ticket = pf.ready_ticket(ticket_id, actor=actor)
-        return _normalize_ticket(ticket) if ticket else None
+        return _update_native(
+            pf, ticket_id, status, priority, title, note, execution_state, actor, expected_revision, only_waiting
+        )
+    if expected_revision is not None and (isinstance(expected_revision, bool) or not isinstance(expected_revision, int)):
+        raise ValueError("expected_revision must be the integer revision of this ticket")
 
-    store = _load_json_store(pdir)
-    for row in store.get("tickets", []):
-        if str(row.get("id")) == ticket_id:
+    with _json_store_lock(pdir):
+        store = _load_json_store(pdir)
+        for row in store.get("tickets", []):
+            if str(row.get("id")) != ticket_id:
+                continue
+            revision = int(row.get("revision") or 1)
+            if expected_revision not in (None, revision):
+                raise RevisionConflictError("The ticket has changed since it was read.")
+            if only_waiting:
+                _check_reprioritizable(_normalize_ticket(row))
             if status is not None:
                 row["status"] = status.lower()
                 if status.lower() == "done":
@@ -294,9 +361,68 @@ def update_ticket(
                 row["execution_state"] = execution_state
             if note:
                 row.setdefault("notes", []).append(note)
+            row["revision"] = revision + 1
+            row["updated_at"] = _utc_iso()
+            row["updated_by"] = actor
             _save_json_store(pdir, store)
             return _normalize_ticket(row)
     return None
+
+
+def _update_native(
+    pf: Any,
+    ticket_id: str,
+    status: str | None,
+    priority: str | None,
+    title: str | None,
+    note: str | None,
+    execution_state: str | None,
+    actor: str,
+    expected_revision: str | int | None,
+    only_waiting: bool,
+) -> dict[str, Any] | None:
+    from planfile.core.store import TicketUpdatedAtConflictError  # type: ignore
+
+    if expected_revision is not None and (not isinstance(expected_revision, str) or not expected_revision):
+        raise ValueError("expected_revision must be the text revision of this ticket")
+    ticket = pf.get_ticket(ticket_id)
+    if ticket is None:
+        return None
+    expected = expected_revision
+    if only_waiting:
+        _check_reprioritizable(_normalize_ticket(ticket))
+        # Bind the write to the state just checked, or a worker could claim the ticket in between.
+        expected = expected or _native_revision(ticket)
+    if expected is not None and execution_state is not None:
+        raise ValueError("expected_revision cannot be combined with execution_state")
+    try:
+        if status == "done":
+            ticket = pf.complete_ticket(
+                ticket_id, note=note, reason="Completed via taskinity", actor=actor, expected_updated_at=expected
+            )
+            return _normalize_ticket(ticket) if ticket else None
+        updates: dict[str, Any] = {}
+        if status is not None:
+            updates["status"] = status
+        if priority is not None:
+            updates["priority"] = priority
+        if title is not None:
+            updates["name"] = title
+        if note and expected is not None:
+            # One write for all fields, so a conflict cannot leave half of the change behind.
+            outputs = ticket.outputs.model_dump(mode="json") if ticket.outputs else {}
+            updates["outputs"] = {**outputs, "notes": [*(outputs.get("notes") or []), note]}
+        if updates:
+            ticket = pf.update_ticket(
+                ticket_id, actor=actor, reason="Updated via taskinity", expected_updated_at=expected, **updates
+            )
+    except TicketUpdatedAtConflictError:
+        raise RevisionConflictError("The ticket has changed since it was read.") from None
+    if note and expected is None:
+        ticket = pf.add_ticket_note(ticket_id, note, actor=actor)
+    if execution_state == "ready":
+        ticket = pf.ready_ticket(ticket_id, actor=actor)
+    return _normalize_ticket(ticket) if ticket else None
 
 
 def process_queue(
