@@ -11,6 +11,20 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlsplit
 
+from .access import (
+    LOCAL_OPERATOR,
+    OQLLM_PLAN,
+    OQLLM_ROUTE,
+    TICKETS_READ,
+    TICKETS_SYNC,
+    TICKETS_WRITE,
+    WORKSPACE_INIT,
+    Access,
+    AccessPolicy,
+    patch_operations,
+    project_scope,
+    proposal_operations,
+)
 from .layout import (
     assert_within_root,
     init_project,
@@ -114,22 +128,38 @@ class _Handler(BaseHTTPRequestHandler):
         except (ConnectionError, TimeoutError):
             pass
 
-    def _check_auth(self) -> dict[str, Any] | None:
+    def _check_auth(self) -> Access:
         if not self.server.require_auth:
-            return None
+            return LOCAL_OPERATOR
         auth_headers = self.headers.get_all("Authorization", [])
         if len(auth_headers) != 1:
             raise PersonAuthError("Missing Authorization header", status=401, error="unauthorized")
         scheme, _, token = auth_headers[0].partition(" ")
         if scheme.lower() != "bearer" or not token.strip():
             raise PersonAuthError("Expected Bearer token", status=401, error="unauthorized")
-        return self.server.token_verifier(token.strip())
+        return self.server.access_policy.authorize(self.server.token_verifier(token.strip()))
 
     def _resolve_project_dir(self, raw_coord: str) -> tuple[str, Path]:
         coord = parse_coordinate(raw_coord)
         target = workspace_path(self.server.workspace_root, coord)
         assert_within_root(self.server.workspace_root, target)
         return coord.canonical_path, target
+
+    @staticmethod
+    def _readable(access: Access, item: dict[str, Any]) -> bool:
+        # Other layouts take their coordinate from a file inside the project, which cannot prove a scope.
+        return item.get("layout") == "domain-org-project" and access.allows(
+            TICKETS_READ, project_scope(str(item["canonical_path"]))
+        )
+
+    def _needed_operations(self, action: str, body: dict[str, Any]) -> set[str]:
+        if self.command == "GET":
+            return {TICKETS_READ}
+        if self.command == "PATCH":
+            return patch_operations(body)
+        if action == "tickets":
+            return proposal_operations(body)
+        return {TICKETS_SYNC if action == "sync" else OQLLM_PLAN}
 
     def _serve(self) -> None:
         expected_host = f"127.0.0.1:{self.server.server_port}"
@@ -163,7 +193,7 @@ class _Handler(BaseHTTPRequestHandler):
                 self._reply(200, build_openapi_spec())
                 return
 
-            self._check_auth()
+            access = self._check_auth()
 
             if self.command == "GET" and path == "/api/v1/platforms":
                 items = list_platforms(query.get("category"))
@@ -171,13 +201,18 @@ class _Handler(BaseHTTPRequestHandler):
                 return
 
             if self.command == "GET" and path == "/api/v1/workspaces":
-                items = scan_workspace(self.server.workspace_root)
+                items = [
+                    item
+                    for item in scan_workspace(self.server.workspace_root)
+                    if access.unrestricted or self._readable(access, item)
+                ]
                 self._reply(200, {"ok": True, "count": len(items), "workspaces": items})
                 return
 
             if self.command == "POST" and path == "/api/v1/workspaces/resolve":
                 body = self._read_json_body()
                 coord = parse_coordinate(str(body.get("target") or ""))
+                access.require(TICKETS_READ, project_scope(coord.canonical_path))
                 self._reply(
                     200,
                     {
@@ -195,9 +230,11 @@ class _Handler(BaseHTTPRequestHandler):
 
             if self.command == "POST" and path == "/api/v1/workspaces/init":
                 body = self._read_json_body()
+                target = str(body.get("coordinate") or body.get("target") or "")
+                access.require(WORKSPACE_INIT, project_scope(target))
                 res = init_project(
                     self.server.workspace_root,
-                    str(body.get("coordinate") or body.get("target") or ""),
+                    target,
                     kind=body.get("kind"),
                     provider=body.get("provider"),
                     remote_ref=body.get("remote_ref"),
@@ -208,6 +245,7 @@ class _Handler(BaseHTTPRequestHandler):
                 return
 
             if self.command == "POST" and path == "/api/v1/oqllm/route":
+                access.require(OQLLM_ROUTE)
                 body = self._read_json_body()
                 mode = str(body.get("autonomy_mode") or "suggest")
                 result = self.server.oqllm_client.route(
@@ -222,6 +260,10 @@ class _Handler(BaseHTTPRequestHandler):
             if m:
                 coord_str, action, ticket_id = m.group(1), m.group(2), m.group(3)
                 canonical, pdir = self._resolve_project_dir(coord_str)
+                scope = project_scope(canonical)
+                body = self._read_json_body() if self.command in {"POST", "PATCH"} else {}
+                for operation in self._needed_operations(action, body):
+                    access.require(operation, scope)
                 if not pdir.is_dir():
                     self._reply(404, {"error": "project_not_found", "project": canonical})
                     return
@@ -232,11 +274,12 @@ class _Handler(BaseHTTPRequestHandler):
                     return
 
                 if action == "tickets" and self.command == "POST":
-                    body = self._read_json_body()
                     title = str(body.get("title") or "").strip()
                     if not title:
                         self._reply(400, {"error": "missing_title"})
                         return
+                    # A caller who may only propose must not queue work for a model.
+                    default_executor = "llm" if access.allows(TICKETS_WRITE, scope) else "human"
                     ticket, created = create_ticket(
                         pdir,
                         title=title,
@@ -244,7 +287,7 @@ class _Handler(BaseHTTPRequestHandler):
                         priority=str(body.get("priority") or "normal"),
                         sprint=str(body.get("sprint") or "current"),
                         labels=list(body.get("labels") or []),
-                        executor_kind=str(body.get("executor_kind") or "llm"),
+                        executor_kind=str(body.get("executor_kind") or default_executor),
                         uri_processes=list(body.get("uri_processes") or []),
                         dedupe_key=body.get("dedupe_key"),
                     )
@@ -260,7 +303,6 @@ class _Handler(BaseHTTPRequestHandler):
                     return
 
                 if ticket_id and self.command == "PATCH":
-                    body = self._read_json_body()
                     updated = update_ticket(
                         pdir,
                         ticket_id,
@@ -277,7 +319,6 @@ class _Handler(BaseHTTPRequestHandler):
                     return
 
                 if action == "sync" and self.command == "POST":
-                    body = self._read_json_body()
                     dry_run = bool(body.get("dry_run", True))
                     res = sync_project(
                         pdir,
@@ -296,7 +337,6 @@ class _Handler(BaseHTTPRequestHandler):
                     return
 
                 if action == "oqllm/plan" and self.command == "POST":
-                    body = self._read_json_body()
                     tid = str(body.get("ticket_id") or "").strip()
                     if not tid:
                         self._reply(400, {"error": "missing_ticket_id"})
@@ -327,6 +367,7 @@ class TaskinityRestServer(ThreadingHTTPServer):
         oqllm_client: OQLLMClient | None = None,
         require_auth: bool = False,
         token_verifier: Callable[[str], dict[str, Any]] | None = None,
+        access_policy: AccessPolicy | None = None,
     ) -> None:
         if not 0 <= port <= 65535:
             raise ValueError("REST port must be between 0 and 65535")
@@ -335,6 +376,7 @@ class TaskinityRestServer(ThreadingHTTPServer):
         self.oqllm_client = oqllm_client or OQLLMClient()
         self.require_auth = require_auth
         self.token_verifier = token_verifier or verify_bearer_token
+        self.access_policy = access_policy or AccessPolicy()
         super().__init__(("127.0.0.1", port), _Handler)
 
 
@@ -344,9 +386,16 @@ def serve_rest(
     port: int = 8765,
     oqllm_endpoint: str | None = None,
     require_auth: bool = False,
+    grants: str | Path | None = None,
 ) -> None:
     client = OQLLMClient(endpoint=oqllm_endpoint)
-    with TaskinityRestServer(workspace_root, port=port, oqllm_client=client, require_auth=require_auth) as server:
+    with TaskinityRestServer(
+        workspace_root,
+        port=port,
+        oqllm_client=client,
+        require_auth=require_auth,
+        access_policy=AccessPolicy(grants),
+    ) as server:
         sys.stderr.write(f"Taskinity REST API listening on http://127.0.0.1:{server.server_port}\n")
         sys.stderr.flush()
         server.serve_forever()

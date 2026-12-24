@@ -62,6 +62,43 @@ TASKINITY_WORKSPACE_ROOT=~/workspaces TASKINITY_MCP_ALLOW_MUTATION=1 taskinity m
 taskinity uri proc://taskinity/processes/queue '{"project":"ops.taskinity.com/finance/invoicing"}' --root ~/workspaces
 ```
 
+### Uprawnienia przy `--require-auth`
+
+`taskinity rest --require-auth` sprawdza token w PersonAuth (`iss`, `aud`, `exp`), a następnie szuka zgody
+operatora w pliku `~/.config/taskinity/grants.json` (inny plik: `--grants` albo `TASKINITY_GRANTS_PATH`).
+**Bez tego pliku serwer odrzuca każde żądanie do projektów (HTTP 403).** Sam token PersonAuth nie daje dostępu.
+
+```json
+{
+  "schema": "taskinity.access-grants/v1",
+  "audiences": ["<client_id aplikacji w PersonAuth>"],
+  "grants": [
+    {
+      "iss": "https://personauth.com",
+      "sub": "<sub z /oauth/userinfo>",
+      "scope": "scope://github.com/acme/projekt",
+      "operations": ["tickets.read", "tickets.propose"],
+      "expires_at": "2027-01-31T00:00:00Z"
+    }
+  ]
+}
+```
+
+| Operacja | Pozwala na |
+|---|---|
+| `tickets.read` | listę i odczyt zadań, kolejkę, wpis projektu na liście przestrzeni |
+| `tickets.propose` | nowe zadanie dla człowieka, bez etykiet, procesów URI i podniesionego priorytetu |
+| `tickets.priority` | zmianę priorytetu |
+| `evidence.submit` | dopisanie notatki z dowodem |
+| `tickets.write` | zmianę statusu, tytułu i stanu wykonania oraz wybór wykonawcy |
+| `tickets.sync` | synchronizację z zewnętrzną platformą |
+| `workspace.init` | utworzenie projektu o podanym zakresie |
+| `oqllm.plan`, `oqllm.route` | plan zadania i zapytania do OQLLM (`oqllm.route` nie zależy od projektu) |
+
+Plik jest czytany przy każdym żądaniu, więc usunięcie zgody działa od razu. Błąd w jednym wpisie wyłącza cały plik.
+Zakres musi pasować dokładnie; `expires_at` jest opcjonalne i wymaga strefy czasowej. Serwer nadal słucha tylko
+na `127.0.0.1`. Bez `--require-auth` działa jak dotąd, z pełnym dostępem lokalnego operatora.
+
 ## 5. Zdalne API `api.taskinity.com` i synchronizacja z lokalnym Planfile
 
 ```bash

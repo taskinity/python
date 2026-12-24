@@ -45,6 +45,7 @@ from taskinity.planfile_bridge import (
     update_ticket,
 )
 from taskinity.platforms import PLATFORMS, list_platforms
+from taskinity.access import AccessPolicy
 from taskinity.rest_api import TaskinityRestServer
 from taskinity.shell import run_shell
 from taskinity.wellman_uri import invoke_uri
@@ -440,9 +441,41 @@ class TaskinityPlatformTests(unittest.TestCase):
         def verifier(tok: str) -> dict[str, str]:
             if tok != "pa_valid":
                 raise PersonAuthError("bad token", status=401, error="unauthorized")
-            return {"sub": "u1", "email": "ops@taskinity.com"}
+            return {
+                "iss": "https://personauth.com",
+                "sub": "u1",
+                "aud": "taskinity-test",
+                "exp": 4102444800,
+                "email": "ops@taskinity.com",
+            }
 
-        srv = TaskinityRestServer(ws, port=0, oqllm_client=oqllm, require_auth=True, token_verifier=verifier)
+        grants = ws.parent / f"{ws.name}-grants.json"
+        self.addCleanup(grants.unlink, missing_ok=True)
+        grants.write_text(
+            json.dumps(
+                {
+                    "schema": "taskinity.access-grants/v1",
+                    "audiences": ["taskinity-test"],
+                    "grants": [
+                        {
+                            "iss": "https://personauth.com",
+                            "sub": "u1",
+                            "scope": "scope://ops.taskinity.com/finance/invoicing",
+                            "operations": ["tickets.read", "oqllm.plan"],
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        srv = TaskinityRestServer(
+            ws,
+            port=0,
+            oqllm_client=oqllm,
+            require_auth=True,
+            token_verifier=verifier,
+            access_policy=AccessPolicy(grants),
+        )
         thread = threading.Thread(target=srv.serve_forever, daemon=True)
         thread.start()
         try:
