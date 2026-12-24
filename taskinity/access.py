@@ -121,6 +121,12 @@ class Access:
 
     grants: tuple[Grant, ...] = ()
     unrestricted: bool = False
+    subject: str = ""
+
+    @property
+    def actor(self) -> str:
+        """Name recorded in the ticket history."""
+        return f"personauth:{self.subject}" if self.subject else "taskinity"
 
     def allows(self, operation: str, scope: str | None = None) -> bool:
         if self.unrestricted:
@@ -182,6 +188,7 @@ class AccessPolicy:
             raise _invalid("Token has expired")
 
         return Access(
+            subject=subject,
             grants=tuple(
                 grant
                 for grant in grants

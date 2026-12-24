@@ -20,6 +20,7 @@ from .lockerless_bridge import build_lockerless_client, check_providers
 from .oqllm_bridge import OQLLMClient, OQLLMError, orchestrate_queue, plan_ticket_process
 from .personauth import load_token
 from .planfile_bridge import (
+    PlanfileUnavailableError,
     ask_natural_language,
     create_ticket,
     get_ticket,
@@ -270,7 +271,7 @@ def run_shell(
                 _emit({"ok": True, **ask_natural_language(pdir, " ".join(pos))})
             else:
                 raise ValueError(f"Unknown command: {cmd}")
-        except (ValueError, KeyError, FileNotFoundError, OQLLMError) as exc:
+        except (ValueError, KeyError, FileNotFoundError, OQLLMError, PlanfileUnavailableError) as exc:
             had_error = True
             err_stream.write(f"taskinity shell error: {exc}\n")
             err_stream.flush()

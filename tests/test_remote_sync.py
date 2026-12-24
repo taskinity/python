@@ -237,7 +237,7 @@ def test_damaged_state_stops_the_run(local, server):
 
 def test_planfile_project_without_planfile_package(tmp_path, monkeypatch):
     (tmp_path / ".planfile" / "sprints").mkdir(parents=True)
-    monkeypatch.setattr(remote_sync, "_open_real_planfile", lambda p: None)
+    monkeypatch.setattr(store, "_try_open_real_planfile", lambda p: None)
     with pytest.raises(SyncError, match=r"taskinity\[planfile\]"):
         sync_remote(tmp_path, PROJECT, TaskinityRemoteClient(token="t", transport=None))
 

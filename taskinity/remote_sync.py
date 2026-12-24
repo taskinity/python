@@ -15,7 +15,14 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from .layout import parse_coordinate
-from .planfile_bridge import _open_real_planfile, create_ticket, get_ticket, list_tickets, update_ticket
+from .planfile_bridge import (
+    PlanfileUnavailableError,
+    _open_real_planfile,
+    create_ticket,
+    get_ticket,
+    list_tickets,
+    update_ticket,
+)
 from .remote import RemoteAPIError, RemoteWriteUnsupported, TaskinityRemoteClient
 
 STATE_SCHEMA = "taskinity.remote-sync/v1"
@@ -108,8 +115,10 @@ def sync_remote(
     if not root.is_dir():
         raise SyncError(f"Project directory does not exist: {root}")
     store_dir = root / ".planfile"
-    if (store_dir / "sprints").is_dir() and _open_real_planfile(root) is None:
-        raise SyncError("This project uses planfile, which is not available here. Run: pip install 'taskinity[planfile]'")
+    try:
+        _open_real_planfile(root)
+    except PlanfileUnavailableError as exc:
+        raise SyncError(str(exc)) from None
 
     canonical = parse_coordinate(project).canonical_path
     if dry_run:

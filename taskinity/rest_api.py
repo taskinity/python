@@ -35,6 +35,9 @@ from .layout import (
 from .oqllm_bridge import OQLLMClient, OQLLMError, plan_ticket_process
 from .personauth import PersonAuthError, verify_bearer_token
 from .planfile_bridge import (
+    PlanfileUnavailableError,
+    RevisionConflictError,
+    TicketLockedError,
     create_ticket,
     get_ticket,
     list_tickets,
@@ -311,6 +314,10 @@ class _Handler(BaseHTTPRequestHandler):
                         title=body.get("title"),
                         note=body.get("note"),
                         execution_state=body.get("execution_state"),
+                        actor=access.actor,
+                        expected_revision=body.get("expected_revision"),
+                        # Changing the status needs tickets.write; without it, running and closed work stays as it is.
+                        only_waiting=body.get("priority") is not None and not access.allows(TICKETS_WRITE, scope),
                     )
                     if updated is None:
                         self._reply(404, {"error": "ticket_not_found", "ticket_id": ticket_id})
@@ -350,6 +357,12 @@ class _Handler(BaseHTTPRequestHandler):
             self._reply(exc.status or 401, {"error": exc.error or "unauthorized", "error_description": str(exc)})
         except OQLLMError as exc:
             self._reply(exc.status, {"error": "oqllm_error", "error_description": str(exc)})
+        except RevisionConflictError as exc:
+            self._reply(409, {"error": "revision_conflict", "error_description": str(exc)})
+        except TicketLockedError as exc:
+            self._reply(409, {"error": "ticket_locked", "error_description": str(exc)})
+        except PlanfileUnavailableError as exc:
+            self._reply(503, {"error": "planfile_unavailable", "error_description": str(exc)})
         except KeyError as exc:
             self._reply(404, {"error": "not_found", "error_description": str(exc)})
         except OverflowError as exc:
