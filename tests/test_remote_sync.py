@@ -5,11 +5,13 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 
 import pytest
 
 from taskinity import planfile_bridge as store
 from taskinity import remote_sync
+from taskinity.access import OPERATIONS, AccessPolicy
 from taskinity.platform_cli import main
 from taskinity.remote import (
     RemoteAPIError,
@@ -50,9 +52,28 @@ def server(tmp_path):
 
     def verify(token):
         tokens.append(token)
-        return {"sub": "u1"}
+        return {"iss": "https://personauth.com", "sub": "u1", "aud": "taskinity-test", "exp": time.time() + 60}
 
-    with TaskinityRestServer(root, port=0, require_auth=True, token_verifier=verify) as httpd:
+    grants = tmp_path / "grants.json"
+    grants.write_text(
+        json.dumps(
+            {
+                "schema": "taskinity.access-grants/v1",
+                "audiences": ["taskinity-test"],
+                "grants": [
+                    {
+                        "iss": "https://personauth.com",
+                        "sub": "u1",
+                        "scope": f"scope://{PROJECT}",
+                        "operations": sorted(OPERATIONS),
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    policy = AccessPolicy(grants)
+    with TaskinityRestServer(root, port=0, require_auth=True, token_verifier=verify, access_policy=policy) as httpd:
         thread = threading.Thread(target=httpd.serve_forever, daemon=True)
         thread.start()
         client = TaskinityRemoteClient(f"http://127.0.0.1:{httpd.server_port}", token="t")

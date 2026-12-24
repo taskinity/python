@@ -239,7 +239,8 @@ def build_parser() -> argparse.ArgumentParser:
     rest_p.add_argument("--root", default=".")
     rest_p.add_argument("--port", type=int, default=8765)
     rest_p.add_argument("--oqllm-endpoint", default=None)
-    rest_p.add_argument("--require-auth", action="store_true")
+    rest_p.add_argument("--require-auth", action="store_true", help="Require a PersonAuth token and an operator grant.")
+    rest_p.add_argument("--grants", default=None, help="Access grants file (default: ~/.config/taskinity/grants.json).")
 
     # mcp
     mcp_p = sub.add_parser("mcp", help="Start Taskinity MCP JSON-RPC 2.0 server over stdio.")
@@ -492,7 +493,13 @@ def main(argv: list[str] | None = None) -> int:
         return run_shell(args.root, current_project=args.project, oqllm_client=client)
 
     if args.group == "rest":
-        serve_rest(args.root, port=args.port, oqllm_endpoint=args.oqllm_endpoint, require_auth=args.require_auth)
+        serve_rest(
+            args.root,
+            port=args.port,
+            oqllm_endpoint=args.oqllm_endpoint,
+            require_auth=args.require_auth,
+            grants=args.grants,
+        )
         return 0
 
     if args.group == "mcp":
