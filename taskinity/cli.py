@@ -7,7 +7,8 @@ import argparse
 import sys
 from pathlib import Path
 
-from taskinity.platform_cli import PLATFORM_COMMANDS, main as platform_main
+from taskinity.platform_cli import PLATFORM_COMMANDS
+from taskinity.platform_cli import main as platform_main
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -49,8 +50,9 @@ def main(argv: list[str] | None = None) -> int:
     viz_parser = subparsers.add_parser("visualize", help="Wizualizuj przepływ")
     viz_parser.add_argument("flow_file", help="Ścieżka do pliku z definicją przepływu")
     viz_parser.add_argument("--output", "-o", help="Ścieżka do pliku wyjściowego")
-    viz_parser.add_argument("--format", "-f", choices=["png", "svg", "pdf"], default="svg",
-                            help="Format pliku wyjściowego")
+    viz_parser.add_argument(
+        "--format", "-f", choices=["png", "svg", "pdf"], default="svg", help="Format pliku wyjściowego"
+    )
 
     # Komenda scheduler
     sched_parser = subparsers.add_parser("scheduler", help="Zarządzaj harmonogramem przepływów")
@@ -96,6 +98,7 @@ def main(argv: list[str] | None = None) -> int:
 def handle_run_command(args: argparse.Namespace) -> int:
     """Obsługa komendy run."""
     import json
+
     from taskinity.core.taskinity_core import load_dsl, run_flow_from_dsl
     from taskinity.parallel_executor import run_parallel_flow_from_dsl
 
@@ -147,6 +150,7 @@ def handle_visualize_command(args: argparse.Namespace) -> int:
 def handle_scheduler_command(args: argparse.Namespace) -> int:
     """Obsługa komendy scheduler."""
     import json
+
     from taskinity.flow_scheduler import FlowScheduler
 
     if not args.scheduler_command:
@@ -174,7 +178,9 @@ def handle_scheduler_command(args: argparse.Namespace) -> int:
             for schedule in schedules:
                 schedule_type = "interwał" if schedule.get("interval") else "codzienny"
                 schedule_time = f"{schedule['interval']} min" if schedule.get("interval") else schedule.get("daily")
-                print(f"- ID: {schedule['id']}, Typ: {schedule_type}, Czas: {schedule_time}, Plik: {schedule['dsl_file']}")
+                print(
+                    f"- ID: {schedule['id']}, Typ: {schedule_type}, Czas: {schedule_time}, Plik: {schedule['dsl_file']}"
+                )
         return 0
 
     if args.scheduler_command == "add":
@@ -190,7 +196,9 @@ def handle_scheduler_command(args: argparse.Namespace) -> int:
         except json.JSONDecodeError:
             print("Błąd: Nieprawidłowy format JSON dla danych wejściowych", file=sys.stderr)
             return 1
-        schedule_id = scheduler.add_schedule(str(flow_file), interval=args.interval, daily=args.daily, input_data=input_data)
+        schedule_id = scheduler.add_schedule(
+            str(flow_file), interval=args.interval, daily=args.daily, input_data=input_data
+        )
         print(f"Dodano przepływ do harmonogramu z ID: {schedule_id}")
         return 0
 
@@ -209,6 +217,7 @@ def handle_dashboard_command(args: argparse.Namespace) -> int:
     """Obsługa komendy dashboard."""
     try:
         from taskinity.simple_dashboard import run_dashboard
+
         print(f"Uruchamianie dashboardu na porcie {args.port}...")
         run_dashboard(port=args.port)
         return 0

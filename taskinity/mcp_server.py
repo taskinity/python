@@ -45,7 +45,9 @@ TOOLS: list[dict[str, Any]] = [
         "description": "List all 18 Git & operational ticketing platforms supported by Taskinity.",
         "inputSchema": {
             "type": "object",
-            "properties": {"category": {"type": "string", "enum": ["all", "git", "operational", "service_desk", "generic"]}},
+            "properties": {
+                "category": {"type": "string", "enum": ["all", "git", "operational", "service_desk", "generic"]}
+            },
         },
     },
     {
@@ -260,7 +262,11 @@ class TaskinityMCPServer:
             return {"ok": True, "project": canonical, "ticket": ticket}
 
         if name == "taskinity_process_queue":
-            return {"ok": True, "project": canonical, **process_queue(pdir, sprint=str(args.get("sprint") or "current"))}
+            return {
+                "ok": True,
+                "project": canonical,
+                **process_queue(pdir, sprint=str(args.get("sprint") or "current")),
+            }
 
         if name == "taskinity_oqllm_plan_ticket":
             return plan_ticket_process(pdir, str(args.get("ticket_id") or ""), self.oqllm_client)
@@ -338,7 +344,11 @@ class TaskinityMCPServer:
                 "result": {
                     "resources": [
                         {"uri": "taskinity://platforms", "name": "Taskinity Platforms", "mimeType": "application/json"},
-                        {"uri": "taskinity://workspaces", "name": "Taskinity Workspaces", "mimeType": "application/json"},
+                        {
+                            "uri": "taskinity://workspaces",
+                            "name": "Taskinity Workspaces",
+                            "mimeType": "application/json",
+                        },
                     ]
                 },
             }
@@ -350,7 +360,11 @@ class TaskinityMCPServer:
             elif uri == "taskinity://workspaces":
                 content = json.dumps(scan_workspace(self.workspace_root), ensure_ascii=False)
             else:
-                return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": f"Unknown resource: {uri}"}}
+                return {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "error": {"code": -32602, "message": f"Unknown resource: {uri}"},
+                }
             return {
                 "jsonrpc": "2.0",
                 "id": req_id,
@@ -375,7 +389,9 @@ class TaskinityMCPServer:
                     "jsonrpc": "2.0",
                     "id": req_id,
                     "result": {
-                        "content": [{"type": "text", "text": json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False)}],
+                        "content": [
+                            {"type": "text", "text": json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False)}
+                        ],
                         "isError": True,
                     },
                 }
@@ -399,7 +415,9 @@ def serve_stdio(
         try:
             req = json.loads(raw)
         except ValueError as exc:
-            out_stream.write(json.dumps({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": str(exc)}}) + "\n")
+            out_stream.write(
+                json.dumps({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": str(exc)}}) + "\n"
+            )
             out_stream.flush()
             continue
         resp = server.handle_request(req)

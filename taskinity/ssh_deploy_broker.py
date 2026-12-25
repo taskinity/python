@@ -165,7 +165,18 @@ class SshDeployBrokerApp:
         os.chmod(cert_dir, 0o700)
         try:
             subprocess.run(
-                ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", f"broker {clean_dom} {clean_tkt}", "-f", str(cert_dir / "id_ed25519")],
+                [
+                    "ssh-keygen",
+                    "-q",
+                    "-t",
+                    "ed25519",
+                    "-N",
+                    "",
+                    "-C",
+                    f"broker {clean_dom} {clean_tkt}",
+                    "-f",
+                    str(cert_dir / "id_ed25519"),
+                ],
                 check=True,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
@@ -201,7 +212,9 @@ class SshDeployBrokerApp:
             stdout_txt = (proc.stdout or b"").decode("utf-8", errors="replace").strip()
             stderr_txt = (proc.stderr or b"").decode("utf-8", errors="replace").strip()
             if proc.returncode != 0:
-                raise BrokerError("remote_ssh_failed", stderr_txt or f"ssh exited with code {proc.returncode}", status=502)
+                raise BrokerError(
+                    "remote_ssh_failed", stderr_txt or f"ssh exited with code {proc.returncode}", status=502
+                )
 
             receipt: Any = stdout_txt
             if clean_act == "deploy":

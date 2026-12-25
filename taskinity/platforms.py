@@ -37,7 +37,9 @@ class PlatformSpec:
         parts = urlsplit(candidate)
         loopback = parts.hostname in {"localhost", "127.0.0.1", "::1"}
         if (parts.scheme != "https" and not (parts.scheme == "http" and loopback)) or not parts.netloc:
-            raise ValueError(f"Platform {self.id} requires an https:// origin (http only for loopback), got {candidate!r}")
+            raise ValueError(
+                f"Platform {self.id} requires an https:// origin (http only for loopback), got {candidate!r}"
+            )
         return f"{parts.scheme}://{parts.netloc.lower()}"
 
     def to_dict(self) -> dict[str, Any]:
@@ -258,11 +260,7 @@ PLATFORMS: dict[str, PlatformSpec] = {
 
 def list_platforms(category: str | None = None) -> list[dict[str, Any]]:
     cat = (category or "").strip().lower()
-    items = [
-        spec.to_dict()
-        for spec in PLATFORMS.values()
-        if not cat or cat == "all" or spec.category == cat
-    ]
+    items = [spec.to_dict() for spec in PLATFORMS.values() if not cat or cat == "all" or spec.category == cat]
     return items
 
 

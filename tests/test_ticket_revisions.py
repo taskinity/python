@@ -59,7 +59,9 @@ def test_revision_changes_with_every_update(project):
     assert get_ticket(project, ticket["id"]) == ticket
 
 
-@pytest.mark.parametrize("change", [{"priority": "low"}, {"note": "n"}, {"status": "done"}, {"title": "t", "note": "n"}])
+@pytest.mark.parametrize(
+    "change", [{"priority": "low"}, {"note": "n"}, {"status": "done"}, {"title": "t", "note": "n"}]
+)
 def test_stale_revision_changes_nothing(project, change):
     ticket = new(project)
     current = update_ticket(project, ticket["id"], priority="high")
@@ -155,7 +157,9 @@ def test_history_names_the_authenticated_subject(project, api):
     api.allow("tickets.priority")
     ticket = new(project)
     assert api(ticket["id"], {"priority": "high"})[0] == 200
-    text = "".join(p.read_text(encoding="utf-8") for p in (project / ".planfile").rglob("*") if p.suffix in {".json", ".yaml"})
+    text = "".join(
+        p.read_text(encoding="utf-8") for p in (project / ".planfile").rglob("*") if p.suffix in {".json", ".yaml"}
+    )
     assert "personauth:u1" in text
 
 

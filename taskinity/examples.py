@@ -3,10 +3,11 @@
 Moduł zawierający przykłady i szablony przepływów Taskinity.
 Umożliwia szybkie rozpoczęcie pracy z Taskinity poprzez gotowe przykłady.
 """
-import os
+
 import json
+import os
 from pathlib import Path
-from typing import Dict, List, Any, Optional
+from typing import Any, Dict, List, Optional
 
 # Ścieżki do katalogów
 BASE_DIR = Path(__file__).parent.parent
@@ -48,9 +49,8 @@ flow HelloWorld:
             return {"final_message": f"Zakończono przepływ: {message}"}
     
     SayHello -> ProcessMessage -> FinalizeFlow
-"""
+""",
     },
-    
     "data_processing": {
         "name": "Przetwarzanie Danych",
         "description": "Przykład przetwarzania danych z wykorzystaniem pandas",
@@ -112,9 +112,8 @@ flow DataProcessing:
             return {"summary": summary}
     
     LoadData -> ProcessData -> AnalyzeData
-"""
+""",
     },
-    
     "api_integration": {
         "name": "Integracja API",
         "description": "Przykład integracji z zewnętrznym API",
@@ -179,9 +178,8 @@ flow APIIntegration:
             return {"status": "success", "count": len(data)}
     
     FetchData -> ProcessAPIData -> SaveResults
-"""
+""",
     },
-    
     "parallel_tasks": {
         "name": "Zadania Równoległe",
         "description": "Przykład przepływu z równoległymi zadaniami",
@@ -247,8 +245,8 @@ flow ParallelTasks:
     CalculateSum -> Summarize
     CalculateAverage -> Summarize
     FindMinMax -> Summarize
-"""
-    }
+""",
+    },
 }
 
 # Szablony przepływów
@@ -281,9 +279,8 @@ flow BasicFlow:
             return {"result": f"Finalizacja: {input_data}"}
     
     Task1 -> Task2 -> Task3
-"""
+""",
     },
-    
     "data_pipeline": {
         "name": "Potok Przetwarzania Danych",
         "description": "Szablon potoku przetwarzania danych",
@@ -327,9 +324,8 @@ flow DataPipeline:
             return {"status": "success"}
     
     LoadData -> CleanData -> TransformData -> AnalyzeData -> SaveResults
-"""
+""",
     },
-    
     "api_workflow": {
         "name": "Przepływ API",
         "description": "Szablon przepływu integracji API",
@@ -372,9 +368,8 @@ flow APIWorkflow:
             return {"status": "success"}
     
     FetchData -> ProcessData -> PostResults
-"""
+""",
     },
-    
     "scheduled_task": {
         "name": "Zadanie Harmonogramu",
         "description": "Szablon zadania uruchamianego według harmonogramu",
@@ -426,14 +421,15 @@ flow ScheduledTask:
             return {"log": log_entry}
     
     CheckSchedule -> ExecuteTask -> LogResults
-"""
-    }
+""",
+    },
 }
+
 
 def list_examples() -> List[Dict[str, str]]:
     """
     Zwraca listę dostępnych przykładów.
-    
+
     Returns:
         Lista przykładów z ID, nazwą i opisem
     """
@@ -442,10 +438,11 @@ def list_examples() -> List[Dict[str, str]]:
         for example_id, example in EXAMPLE_FLOWS.items()
     ]
 
+
 def list_templates() -> List[Dict[str, str]]:
     """
     Zwraca listę dostępnych szablonów.
-    
+
     Returns:
         Lista szablonów z ID, nazwą i opisem
     """
@@ -454,48 +451,51 @@ def list_templates() -> List[Dict[str, str]]:
         for template_id, template in FLOW_TEMPLATES.items()
     ]
 
+
 def get_example(example_id: str) -> Optional[Dict[str, Any]]:
     """
     Zwraca przykład o podanym ID.
-    
+
     Args:
         example_id: ID przykładu
-        
+
     Returns:
         Przykład lub None, jeśli nie znaleziono
     """
     return EXAMPLE_FLOWS.get(example_id)
 
+
 def get_template(template_id: str) -> Optional[Dict[str, Any]]:
     """
     Zwraca szablon o podanym ID.
-    
+
     Args:
         template_id: ID szablonu
-        
+
     Returns:
         Szablon lub None, jeśli nie znaleziono
     """
     return FLOW_TEMPLATES.get(template_id)
 
+
 def save_example_to_file(example_id: str, output_path: Optional[str] = None) -> Optional[str]:
     """
     Zapisuje przykład do pliku.
-    
+
     Args:
         example_id: ID przykładu
         output_path: Ścieżka do pliku wyjściowego (opcjonalnie)
-        
+
     Returns:
         Ścieżka do zapisanego pliku lub None, jeśli wystąpił błąd
     """
     example = get_example(example_id)
     if not example:
         return None
-    
+
     if not output_path:
         output_path = os.path.join(EXAMPLES_DIR, f"{example_id}.taskinity")
-    
+
     try:
         with open(output_path, "w") as f:
             f.write(example["dsl"].strip())
@@ -504,24 +504,25 @@ def save_example_to_file(example_id: str, output_path: Optional[str] = None) -> 
         print(f"Błąd zapisywania przykładu: {str(e)}")
         return None
 
+
 def save_template_to_file(template_id: str, output_path: Optional[str] = None) -> Optional[str]:
     """
     Zapisuje szablon do pliku.
-    
+
     Args:
         template_id: ID szablonu
         output_path: Ścieżka do pliku wyjściowego (opcjonalnie)
-        
+
     Returns:
         Ścieżka do zapisanego pliku lub None, jeśli wystąpił błąd
     """
     template = get_template(template_id)
     if not template:
         return None
-    
+
     if not output_path:
         output_path = os.path.join(TEMPLATES_DIR, f"{template_id}.taskinity")
-    
+
     try:
         with open(output_path, "w") as f:
             f.write(template["dsl"].strip())
@@ -530,71 +531,78 @@ def save_template_to_file(template_id: str, output_path: Optional[str] = None) -
         print(f"Błąd zapisywania szablonu: {str(e)}")
         return None
 
+
 def create_examples_directory():
     """Tworzy katalog przykładów z wszystkimi przykładami."""
     os.makedirs(EXAMPLES_DIR, exist_ok=True)
-    
+
     for example_id in EXAMPLE_FLOWS:
         save_example_to_file(example_id)
-    
+
     print(f"Utworzono katalog przykładów: {EXAMPLES_DIR}")
+
 
 def create_templates_directory():
     """Tworzy katalog szablonów z wszystkimi szablonami."""
     os.makedirs(TEMPLATES_DIR, exist_ok=True)
-    
+
     for template_id in FLOW_TEMPLATES:
         save_template_to_file(template_id)
-    
+
     print(f"Utworzono katalog szablonów: {TEMPLATES_DIR}")
+
 
 if __name__ == "__main__":
     import sys
-    
+
     if len(sys.argv) < 2:
-        print("Użycie: python examples.py [list-examples|list-templates|get-example|get-template|create-examples|create-templates]")
+        print(
+            "Użycie: python examples.py [list-examples|list-templates|get-example|get-template|create-examples|create-templates]"
+        )
         sys.exit(1)
-    
+
     command = sys.argv[1]
-    
+
     if command == "list-examples":
         examples = list_examples()
         print(f"Dostępne przykłady ({len(examples)}):")
         for example in examples:
             print(f"- {example['id']}: {example['name']} - {example['description']}")
-    
+
     elif command == "list-templates":
         templates = list_templates()
         print(f"Dostępne szablony ({len(templates)}):")
         for template in templates:
             print(f"- {template['id']}: {template['name']} - {template['description']}")
-    
+
     elif command == "get-example" and len(sys.argv) >= 3:
         example_id = sys.argv[2]
         output_path = sys.argv[3] if len(sys.argv) > 3 else None
-        
+
         result = save_example_to_file(example_id, output_path)
         if result:
             print(f"Zapisano przykład do pliku: {result}")
         else:
             print(f"Nie znaleziono przykładu: {example_id}")
-    
+
     elif command == "get-template" and len(sys.argv) >= 3:
         template_id = sys.argv[2]
         output_path = sys.argv[3] if len(sys.argv) > 3 else None
-        
+
         result = save_template_to_file(template_id, output_path)
         if result:
             print(f"Zapisano szablon do pliku: {result}")
         else:
             print(f"Nie znaleziono szablonu: {template_id}")
-    
+
     elif command == "create-examples":
         create_examples_directory()
-    
+
     elif command == "create-templates":
         create_templates_directory()
-    
+
     else:
         print("Nieznane polecenie lub brak wymaganych parametrów")
-        print("Użycie: python examples.py [list-examples|list-templates|get-example|get-template|create-examples|create-templates]")
+        print(
+            "Użycie: python examples.py [list-examples|list-templates|get-example|get-template|create-examples|create-templates]"
+        )

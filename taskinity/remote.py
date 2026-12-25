@@ -103,13 +103,17 @@ class TaskinityRemoteClient:
         except ValueError:
             payload = None
         if not isinstance(payload, dict):
-            raise RemoteAPIError(f"{method} {path}: the API did not return a JSON object (HTTP {status})", status=status)
+            raise RemoteAPIError(
+                f"{method} {path}: the API did not return a JSON object (HTTP {status})", status=status
+            )
         if 200 <= status < 300:
             return payload
         error = str(payload.get("error") or f"http_{status}")
         if method in {"POST", "PATCH"} and (status in {405, 501} or (status == 404 and error == "not_found")):
             raise RemoteWriteUnsupported(
-                f"{self.api_url} does not support creating or changing tickets yet", status=status, error="write_unsupported"
+                f"{self.api_url} does not support creating or changing tickets yet",
+                status=status,
+                error="write_unsupported",
             )
         hint = {
             401: "Log in with `taskinity auth login` or set TASKINITY_API_TOKEN.",

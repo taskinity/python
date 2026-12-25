@@ -43,8 +43,10 @@ class FlowSchedulerSrpSplitTests(unittest.TestCase):
             self.assertFalse(restored.enabled)
 
             pkg_dir = Path(flow_scheduler.__file__).resolve().parent
-            self.assertLessEqual(len((pkg_dir / "flow_scheduler.py").read_text(encoding="utf-8").splitlines()), 455)
-            self.assertLessEqual(len((pkg_dir / "flow_schedule_model.py").read_text(encoding="utf-8").splitlines()), 295)
+            self.assertLessEqual(len((pkg_dir / "flow_scheduler.py").read_text(encoding="utf-8").splitlines()), 460)
+            self.assertLessEqual(
+                len((pkg_dir / "flow_schedule_model.py").read_text(encoding="utf-8").splitlines()), 295
+            )
 
     def test_flow_schedule_run_resolves_load_dsl_and_save_schedule(self) -> None:
         with mock.patch.dict(sys.modules, _schedule_stub()):

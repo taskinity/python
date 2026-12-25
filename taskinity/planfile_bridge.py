@@ -15,7 +15,6 @@ from typing import Any, Iterator, Mapping
 from .connectors import Transport, create_remote_ticket, list_remote_tickets
 from .platforms import PLATFORMS, resolve_platform_specs
 
-
 ACTIVE_STATUSES = frozenset({"in_progress"})
 TERMINAL_STATUSES = frozenset({"done", "failed", "canceled", "cancelled"})
 ACTIVE_EXECUTION = frozenset({"claimed", "running"})
@@ -140,8 +139,12 @@ def _normalize_ticket(ticket: Any) -> dict[str, Any]:
             "sprint": str(ticket.get("sprint") or "current"),
             "labels": list(ticket.get("labels") or []),
             "executor_kind": str((ticket.get("executor") or {}).get("kind") or ticket.get("executor_kind") or "llm"),
-            "execution_state": str((ticket.get("execution") or {}).get("state") or ticket.get("execution_state") or "pending"),
-            "uri_processes": list(((ticket.get("inputs") or {}).get("uri_processes")) or ticket.get("uri_processes") or []),
+            "execution_state": str(
+                (ticket.get("execution") or {}).get("state") or ticket.get("execution_state") or "pending"
+            ),
+            "uri_processes": list(
+                ((ticket.get("inputs") or {}).get("uri_processes")) or ticket.get("uri_processes") or []
+            ),
             "notes": list(((ticket.get("outputs") or {}).get("notes")) or ticket.get("notes") or []),
             "blocked_by": list(ticket.get("blocked_by") or []),
             "revision": int(ticket.get("revision") or 1),
@@ -268,7 +271,10 @@ def create_ticket(
             "priority": priority,
             "sprint": sprint,
             "labels": clean_labels,
-            "executor": TicketExecutor(kind=executor_kind, mode="automatic" if executor_kind in {"llm", "api", "mcp", "shell"} else "interactive"),
+            "executor": TicketExecutor(
+                kind=executor_kind,
+                mode="automatic" if executor_kind in {"llm", "api", "mcp", "shell"} else "interactive",
+            ),
             "inputs": TicketInputs(uri_processes=uri_objs),
         }
         if dedupe_key:
@@ -309,7 +315,9 @@ def create_ticket(
 
 def _check_reprioritizable(ticket: Mapping[str, Any]) -> None:
     if ticket["status"] in ACTIVE_STATUSES | TERMINAL_STATUSES or ticket["execution_state"] in ACTIVE_EXECUTION:
-        raise TicketLockedError(f"Ticket {ticket['id']} is {ticket['status']}/{ticket['execution_state']}; its priority is locked")
+        raise TicketLockedError(
+            f"Ticket {ticket['id']} is {ticket['status']}/{ticket['execution_state']}; its priority is locked"
+        )
 
 
 def update_ticket(
@@ -336,7 +344,9 @@ def update_ticket(
         return _update_native(
             pf, ticket_id, status, priority, title, note, execution_state, actor, expected_revision, only_waiting
         )
-    if expected_revision is not None and (isinstance(expected_revision, bool) or not isinstance(expected_revision, int)):
+    if expected_revision is not None and (
+        isinstance(expected_revision, bool) or not isinstance(expected_revision, int)
+    ):
         raise ValueError("expected_revision must be the integer revision of this ticket")
 
     with _json_store_lock(pdir):
@@ -489,7 +499,9 @@ def sync_project(
         cmd = ["planfile", "sync", prov, "--direction", direction]
         if dry_run:
             cmd.append("--dry-run")
-        proc = subprocess.run(cmd, cwd=str(pdir), env=dict(env or os.environ), capture_output=True, text=True, check=False)
+        proc = subprocess.run(
+            cmd, cwd=str(pdir), env=dict(env or os.environ), capture_output=True, text=True, check=False
+        )
         return {
             "ok": proc.returncode == 0,
             "mode": "planfile-cli",
@@ -545,7 +557,9 @@ def sync_project(
     if direction in {"to", "both"}:
         local = list_tickets(pdir, status="open")
         for t in local:
-            has_ext = any(lbl.startswith(f"external:{prov}:") or lbl.startswith(f"dedupe:{prov}:") for lbl in t.get("labels", []))
+            has_ext = any(
+                lbl.startswith(f"external:{prov}:") or lbl.startswith(f"dedupe:{prov}:") for lbl in t.get("labels", [])
+            )
             if has_ext:
                 continue
             if dry_run:
@@ -591,4 +605,9 @@ def ask_natural_language(project_dir: str | Path, query: str) -> dict[str, Any]:
         return {"query": query, "intent": "list_done", "tickets": list_tickets(project_dir, status="done")}
     if any(tok in q for tok in ("open", "otwart", "zadani", "ticket", "pokaż", "pokaz", "list", "show")):
         return {"query": query, "intent": "list_open", "tickets": list_tickets(project_dir, status="open")}
-    return {"query": query, "intent": "summary", "tickets": list_tickets(project_dir), "queue": process_queue(project_dir)}
+    return {
+        "query": query,
+        "intent": "summary",
+        "tickets": list_tickets(project_dir),
+        "queue": process_queue(project_dir),
+    }

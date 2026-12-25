@@ -34,8 +34,10 @@ def _confirmed_revisions(document: Mapping[str, Any] | None, scope: str) -> dict
         raise ValueError("confirmations belong to another scope")
     revisions: dict[str, set[str]] = {}
     for row in rows:
-        if not isinstance(row, Mapping) or set(row) != {"ticket_id", "revision", "verified_by"} or not all(
-            isinstance(row[key], str) and row[key].strip() for key in ("ticket_id", "verified_by")
+        if (
+            not isinstance(row, Mapping)
+            or set(row) != {"ticket_id", "revision", "verified_by"}
+            or not all(isinstance(row[key], str) and row[key].strip() for key in ("ticket_id", "verified_by"))
         ):
             raise ValueError("a confirmation needs ticket_id, revision and verified_by")
         if isinstance(row["revision"], bool) or not isinstance(row["revision"], (int, str)):
@@ -71,7 +73,8 @@ def readiness_snapshot(
             {
                 "id": ticket_id,
                 "status": state or "missing",
-                "blocked": state in _STOPPED or (state != "done" and any(item not in (None, "done") for item in blockers)),
+                "blocked": state in _STOPPED
+                or (state != "done" and any(item not in (None, "done") for item in blockers)),
                 "evidence_confirmed": state == "done" and ticket_id in confirmed and not stale,
                 # A blocker that is not in the list, an old confirmation and an unfamiliar status prove nothing.
                 "uncertain": not known or stale or None in blockers,
