@@ -99,6 +99,27 @@ Plik jest czytany przy każdym żądaniu, więc usunięcie zgody działa od razu
 Zakres musi pasować dokładnie; `expires_at` jest opcjonalne i wymaga strefy czasowej. Serwer nadal słucha tylko
 na `127.0.0.1`. Bez `--require-auth` działa jak dotąd, z pełnym dostępem lokalnego operatora.
 
+### Logowanie agenta (RFC 8628)
+
+Agent powinien mieć własnego klienta PersonAuth, `taskinity-agent`, z zakresem `openid` i krótkim tokenem. Właściciel raz
+zatwierdza kod na stronie `/device`. O tym, co agent może zrobić, decyduje plik zgód; do odczytu wystarcza `tickets.read`.
+
+```bash
+taskinity auth login --client-id taskinity-agent --scope openid
+```
+
+W pliku zgód serwera wpisz wtedy `"audiences": ["taskinity-agent"]`. Klient musi być najpierw zarejestrowany w PersonAuth
+(`infra/deploy/register-client.php --device`). Dopóki nie jest, domyślnym klientem CLI pozostaje `lockerless-cli`.
+
+Cały przebieg można sprawdzić na własnym komputerze, bez personauth.com. Trwa to około 75 sekund:
+
+```bash
+python3 scripts/device_sign_in_pilot.py --portal <katalog personauth/personauth-com>
+```
+
+Pilot uruchamia prawdziwy portal, CLI i REST z tymczasową bazą. Sprawdza jednorazowe zatwierdzenie, odstęp między
+pytaniami, wydawcę i klienta w tokenie, dostęp tylko do odczytu, odmowę, cofnięcie i wygaśnięcie.
+
 ### Równoległe zmiany zadania
 
 Każde zadanie ma pole `revision`. Odeślij je w `PATCH` jako `expected_revision`: jeśli ktoś zmienił zadanie po Twoim
