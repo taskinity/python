@@ -132,7 +132,14 @@ def test_read_grant_does_not_allow_any_mutation(api):
     before = store.get_ticket(api.root / MINE, ticket)
     assert api.tickets()[1]["count"] == 1
     assert api.tickets(ticket=ticket)[0] == 200
-    for body in ({"priority": "high"}, {"note": "n"}, {"status": "done"}, {"title": "x"}, {"execution_state": "ready"}, {}):
+    for body in (
+        {"priority": "high"},
+        {"note": "n"},
+        {"status": "done"},
+        {"title": "x"},
+        {"execution_state": "ready"},
+        {},
+    ):
         assert api.tickets("PATCH", body, ticket=ticket)[0] == 403, body
     assert api.tickets("POST", {"title": "New"})[0] == 403
     base = f"/api/v1/projects/{MINE}"
@@ -152,10 +159,13 @@ def test_another_project_is_refused_and_not_listed(api):
     assert store.get_ticket(api.root / OTHER, ticket)["priority"] == "normal"
     assert api.call("POST", "/api/v1/workspaces/resolve", {"target": OTHER})[0] == 403
     # The same answer for a project that does not exist, so names cannot be probed.
-    assert api.tickets(project="github.com/acme/absent") == (403, {
-        "error": "insufficient_scope",
-        "error_description": "No active grant for tickets.read on scope://github.com/acme/absent",
-    })
+    assert api.tickets(project="github.com/acme/absent") == (
+        403,
+        {
+            "error": "insufficient_scope",
+            "error_description": "No active grant for tickets.read on scope://github.com/acme/absent",
+        },
+    )
     listed = api.call("GET", "/api/v1/workspaces")[1]
     assert [item["canonical_path"] for item in listed["workspaces"]] == [MINE]
 
@@ -187,7 +197,12 @@ def test_each_change_needs_its_own_operation(api, operation, body):
 
 def test_proposal_cannot_choose_how_it_runs(api):
     api.grant("tickets.propose")
-    for extra in ({"executor_kind": "llm"}, {"uri_processes": ["proc://x"]}, {"labels": ["autonomy"]}, {"priority": "critical"}):
+    for extra in (
+        {"executor_kind": "llm"},
+        {"uri_processes": ["proc://x"]},
+        {"labels": ["autonomy"]},
+        {"priority": "critical"},
+    ):
         assert api.tickets("POST", {"title": "New", **extra})[0] == 403, extra
     status, body = api.tickets("POST", {"title": "New"})
     assert (status, body["ticket"]["executor_kind"]) == (201, "human")

@@ -2,49 +2,56 @@
 """
 Mini Dashboard dla taskinity - prosty interfejs do monitorowania przepływów.
 """
-import os
+
 import json
 import logging
-from pathlib import Path
-from typing import Dict, List, Any, Optional
+import os
 from datetime import datetime
+from pathlib import Path
+from typing import Any, Dict, List, Optional
 
 import uvicorn
-from fastapi import FastAPI, Request, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
+# Importy z taskinity
+from flow_dsl import list_dsl_files, list_flows, load_dsl, parse_dsl, run_flow_from_dsl, save_dsl
+
 # Import funkcji do wizualizacji
 from flow_visualizer import generate_mermaid_from_dsl, generate_mermaid_from_flow_history
-
-# Importy z taskinity
-from flow_dsl import (
-    parse_dsl, load_dsl, list_dsl_files, list_flows, 
-    run_flow_from_dsl, save_dsl
-)
 
 logger = logging.getLogger("taskinity.mini_dashboard")
 
 # Import nowych modułów (jeśli są dostępne)
 try:
-    from notification_service import load_config as load_notification_config, save_config as save_notification_config
+    from notification_service import load_config as load_notification_config
+    from notification_service import save_config as save_notification_config
+
     NOTIFICATIONS_AVAILABLE = True
 except ImportError:
     NOTIFICATIONS_AVAILABLE = False
 
 try:
     from parallel_executor import run_parallel_flow_from_dsl
+
     PARALLEL_AVAILABLE = True
 except ImportError:
     PARALLEL_AVAILABLE = False
 
 try:
     from flow_scheduler import (
-        list_schedules, create_schedule, update_schedule, delete_schedule,
-        start_scheduler, stop_scheduler, load_schedule
+        create_schedule,
+        delete_schedule,
+        list_schedules,
+        load_schedule,
+        start_scheduler,
+        stop_scheduler,
+        update_schedule,
     )
+
     SCHEDULER_AVAILABLE = True
 except ImportError:
     SCHEDULER_AVAILABLE = False
@@ -732,6 +739,7 @@ with open(BASE_DIR / "templates" / "mini.html", "w") as f:
 </body>
 </html>""")
 
+
 # Modele danych
 class DSLRun(BaseModel):
     dsl: str
@@ -739,11 +747,13 @@ class DSLRun(BaseModel):
     use_file: bool = False
     use_parallel: bool = False
 
+
 class NotificationConfig(BaseModel):
     enabled: bool = False
     email: Dict[str, Any] = {}
     slack: Dict[str, Any] = {}
     notification_rules: Dict[str, bool] = {}
+
 
 class ScheduleCreate(BaseModel):
     dsl_path: str
@@ -755,6 +765,7 @@ class ScheduleCreate(BaseModel):
     use_parallel: bool = False
     description: Optional[str] = None
 
+
 class ScheduleUpdate(BaseModel):
     schedule_type: Optional[str] = None
     interval_minutes: Optional[int] = None
@@ -765,10 +776,12 @@ class ScheduleUpdate(BaseModel):
     description: Optional[str] = None
     input_data: Dict[str, Any] = {}
 
+
 # Endpoint główny - strona HTML
 @app.get("/", response_class=HTMLResponse)
 async def get_dashboard(request: Request):
     return templates.TemplateResponse("mini.html", {"request": request})
+
 
 # API - lista przepływów
 @app.get("/api/flows")
@@ -776,17 +789,18 @@ async def api_flows():
     flows = list_flows()
     return flows
 
+
 # API - szczegóły przepływu
 @app.get("/api/flows/{flow_id}")
 async def api_flow_details(flow_id: str):
     flow_file = FLOWS_DIR / f"{flow_id}.json"
-    
+
     if not flow_file.exists():
         raise HTTPException(status_code=404, detail="Przepływ nie znaleziony")
-    
+
     with open(flow_file, "r") as f:
         flow_data = json.load(f)
-    
+
     # Dodanie informacji o zadaniach
     tasks = []
     for task_id in flow_data.get("tasks", []):
@@ -795,21 +809,22 @@ async def api_flow_details(flow_id: str):
             with open(task_file, "r") as f:
                 task_data = json.load(f)
                 tasks.append(task_data)
-    
+
     flow_data["tasks"] = tasks
-    
+
     # Generowanie diagramu Mermaid dla przepływu
     mermaid_code = generate_mermaid_from_flow_history(flow_id)
     flow_data["mermaid_diagram"] = mermaid_code
-    
+
     return flow_data
+
 
 # API - logi dla przepływu
 @app.get("/api/logs/{flow_id}")
 async def api_flow_logs(flow_id: str):
     # Próba znalezienia pliku logu dla przepływu
     log_file = LOGS_DIR / f"{flow_id}.log"
-    
+
     content = ""
     if log_file.exists():
         with open(log_file, "r") as f:
@@ -822,8 +837,9 @@ async def api_flow_logs(flow_id: str):
                 log_content = f.read()
                 # Filtrowanie linii zawierających ID przepływu
                 content = "\n".join([line for line in log_content.split("\n") if flow_id in line])
-    
+
     return {"flow_id": flow_id, "content": content}
+
 
 # API - uruchomienie przepływu
 @app.post("/api/run")
@@ -836,7 +852,7 @@ async def api_run_flow(run_data: DSLRun):
             dsl_content = load_dsl(str(dsl_file))
         else:
             dsl_content = run_data.dsl
-            
+
         # Wybierz odpowiednią metodę uruchomienia (równoległa lub standardowa)
         if run_data.use_parallel and PARALLEL_AVAILABLE:
             logger.info("Uruchamianie przepływu w trybie równoległym")
@@ -844,38 +860,38 @@ async def api_run_flow(run_data: DSLRun):
         else:
             logger.info("Uruchamianie przepływu w trybie standardowym")
             result = run_flow_from_dsl(dsl_content, run_data.input_data)
-        
+
         # Parsowanie DSL, aby uzyskać nazwę przepływu
         flow_def = parse_dsl(dsl_content)
         flow_name = flow_def.get("name", "UnknownFlow")
-        
+
         # Upewniamy się, że wszystkie zadania istnieją
         tasks_exist = True
         missing_tasks = []
-        
+
         for conn in flow_def.get("connections", []):
             source = conn.get("source")
             target = conn.get("target")
-            
+
             # Sprawdzamy, czy zadania są zarejestrowane w flow_dsl
             from flow_dsl import _REGISTERED_TASKS
-            
+
             if source not in _REGISTERED_TASKS:
                 tasks_exist = False
                 missing_tasks.append(source)
-            
+
             if target not in _REGISTERED_TASKS:
                 tasks_exist = False
                 missing_tasks.append(target)
-        
+
         if not tasks_exist:
             return {
                 "error": f"Brakujące zadania: {', '.join(set(missing_tasks))}. Upewnij się, że wszystkie zadania są zaimportowane i zarejestrowane."
             }
-        
+
         # Uruchomienie przepływu
         result = run_flow_from_dsl(dsl_content, run_data.input_data)
-        
+
         # Znalezienie ID przepływu (ostatni uruchomiony przepływ o tej nazwie)
         flows = list_flows()
         flow_id = None
@@ -883,63 +899,65 @@ async def api_run_flow(run_data: DSLRun):
             if flow.get("name") == flow_name:
                 flow_id = flow.get("flow_id")
                 break
-        
-        return {
-            "flow_id": flow_id,
-            "name": flow_name,
-            "result": result
-        }
+
+        return {"flow_id": flow_id, "name": flow_name, "result": result}
     except Exception as e:
         import traceback
+
         traceback_str = traceback.format_exc()
         print(f"Błąd podczas uruchamiania przepływu: {str(e)}\n{traceback_str}")
         return {"error": str(e)}
+
 
 # API - powiadomienia
 @app.get("/api/notifications/config")
 async def api_get_notification_config():
     if not NOTIFICATIONS_AVAILABLE:
         return {"error": "Moduł powiadomień nie jest dostępny"}
-    
+
     config = load_notification_config()
     return config
+
 
 @app.post("/api/notifications/config")
 async def api_update_notification_config(config: NotificationConfig):
     if not NOTIFICATIONS_AVAILABLE:
         return {"error": "Moduł powiadomień nie jest dostępny"}
-    
+
     try:
         save_notification_config(config.dict())
         return {"status": "success", "message": "Konfiguracja powiadomień zaktualizowana"}
     except Exception as e:
         return {"error": str(e)}
 
+
 # API - planowanie
 @app.get("/api/schedules")
 async def api_list_schedules():
     if not SCHEDULER_AVAILABLE:
         return {"error": "Moduł planowania nie jest dostępny"}
-    
+
     schedules = list_schedules()
     return {"schedules": schedules}
+
 
 @app.get("/api/schedules/{schedule_id}")
 async def api_get_schedule(schedule_id: str):
     if not SCHEDULER_AVAILABLE:
         return {"error": "Moduł planowania nie jest dostępny"}
-    
+
     schedule = load_schedule(schedule_id)
     if not schedule:
         raise HTTPException(status_code=404, detail="Harmonogram nie znaleziony")
-    
+
     return schedule.to_dict()
+
 
 @app.post("/api/schedules")
 async def api_create_schedule(schedule_data: ScheduleCreate):
     if not SCHEDULER_AVAILABLE:
         return {"error": "Moduł planowania nie jest dostępny"}
-    
+
     try:
         schedule = create_schedule(
             dsl_path=schedule_data.dsl_path,
@@ -949,82 +967,88 @@ async def api_create_schedule(schedule_data: ScheduleCreate):
             input_data=schedule_data.input_data,
             enabled=schedule_data.enabled,
             use_parallel=schedule_data.use_parallel,
-            description=schedule_data.description
+            description=schedule_data.description,
         )
         return {"status": "success", "schedule_id": schedule.schedule_id}
     except Exception as e:
         return {"error": str(e)}
 
+
 @app.put("/api/schedules/{schedule_id}")
 async def api_update_schedule(schedule_id: str, schedule_data: ScheduleUpdate):
     if not SCHEDULER_AVAILABLE:
         return {"error": "Moduł planowania nie jest dostępny"}
-    
+
     try:
         schedule = update_schedule(schedule_id, **{k: v for k, v in schedule_data.dict().items() if v is not None})
         if not schedule:
             raise HTTPException(status_code=404, detail="Harmonogram nie znaleziony")
-        
+
         return {"status": "success", "message": "Harmonogram zaktualizowany"}
     except Exception as e:
         return {"error": str(e)}
+
 
 @app.delete("/api/schedules/{schedule_id}")
 async def api_delete_schedule(schedule_id: str):
     if not SCHEDULER_AVAILABLE:
         return {"error": "Moduł planowania nie jest dostępny"}
-    
+
     if delete_schedule(schedule_id):
         return {"status": "success", "message": "Harmonogram usunięty"}
     else:
         raise HTTPException(status_code=404, detail="Harmonogram nie znaleziony")
 
+
 @app.post("/api/schedules/{schedule_id}/run")
 async def api_run_schedule(schedule_id: str):
     if not SCHEDULER_AVAILABLE:
         return {"error": "Moduł planowania nie jest dostępny"}
-    
+
     schedule = load_schedule(schedule_id)
     if not schedule:
         raise HTTPException(status_code=404, detail="Harmonogram nie znaleziony")
-    
+
     try:
         result = schedule.run()
         return {"status": "success", "result": result}
     except Exception as e:
         return {"error": str(e)}
 
+
 @app.post("/api/scheduler/start")
 async def api_start_scheduler():
     if not SCHEDULER_AVAILABLE:
         return {"error": "Moduł planowania nie jest dostępny"}
-    
+
     try:
         start_scheduler()
         return {"status": "success", "message": "Planer uruchomiony"}
     except Exception as e:
         return {"error": str(e)}
 
+
 @app.post("/api/scheduler/stop")
 async def api_stop_scheduler():
     if not SCHEDULER_AVAILABLE:
         return {"error": "Moduł planowania nie jest dostępny"}
-    
+
     try:
         stop_scheduler()
         return {"status": "success", "message": "Planer zatrzymany"}
     except Exception as e:
         return {"error": str(e)}
 
+
 def main():
     # Tworzenie katalogów, jeśli nie istnieją
     os.makedirs(FLOWS_DIR, exist_ok=True)
     os.makedirs(LOGS_DIR, exist_ok=True)
     os.makedirs(DSL_DIR, exist_ok=True)
-    
+
     # Próba uruchomienia serwera na różnych portach
     ports = [8765, 7654, 6543, 5432, 4321, 3210, 2109, 1098]
-    
+
     for port in ports:
         try:
             print(f"Próba uruchomienia serwera na porcie {port}...")
@@ -1037,6 +1061,7 @@ def main():
                 print("Sprawdź, czy nie masz już uruchomionego dashboardu lub innej aplikacji na tych portach.")
                 print("Możesz również ręcznie zmodyfikować port w pliku mini_dashboard.py.")
                 break
+
 
 if __name__ == "__main__":
     main()

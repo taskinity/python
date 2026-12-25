@@ -88,7 +88,7 @@ def _own_labels(labels: list[str]) -> list[str]:
 
 def _label_target(ticket: dict[str, Any], prefix: str) -> str | None:
     marker = f"dedupe:{prefix}"
-    return next((x[len(marker):] for x in ticket["labels"] if x.startswith(marker)), None)
+    return next((x[len(marker) :] for x in ticket["labels"] if x.startswith(marker)), None)
 
 
 def sync_remote(

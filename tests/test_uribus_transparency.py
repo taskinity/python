@@ -70,7 +70,9 @@ class UriBusTransparencyTests(unittest.TestCase):
 
         def fake_transport(method: str, url: str, headers: dict[str, str], body: bytes | None) -> tuple[int, bytes]:
             seen_headers.append(dict(headers))
-            return 200, json.dumps({"ok": True, "uri": "proc://oqllm/route/nl", "result": {"matched": True}}).encode("utf-8")
+            return 200, json.dumps({"ok": True, "uri": "proc://oqllm/route/nl", "result": {"matched": True}}).encode(
+                "utf-8"
+            )
 
         client = OQLLMClient("https://api.oqllm.com", transport=fake_transport, trace_id="ub_oqllm_trace_42")
         res = invoke_uri(

@@ -5,6 +5,7 @@
 Uses pure Python stdlib plus `ecosys-ssh-cert` and `ssh` (`deploy@prototypowanie.pl`)
 to deploy static docs, portals, or PHP API adapters without root access.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -136,7 +137,12 @@ def _cleanup_empty_subactor(repo_root: pathlib.Path) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--repo-root", type=pathlib.Path, default=None, help="Repository root containing scripts/deploy.jsonl (default: CWD)")
+    parser.add_argument(
+        "--repo-root",
+        type=pathlib.Path,
+        default=None,
+        help="Repository root containing scripts/deploy.jsonl (default: CWD)",
+    )
     parser.add_argument("--apply", action="store_true", help="Stream archive via rootless SSH CA deploy")
     parser.add_argument("--ticket", default=os.environ.get("TICKET", ""), help="Ticket ID (ticket-NNN)")
     parser.add_argument("--ttl", default="10m", help="Ephemeral certificate TTL (default: 10m)")
@@ -156,17 +162,23 @@ def main(argv: list[str] | None = None) -> int:
     rel_list = [rel for _, rel in files]
 
     if not args.apply:
-        print(json.dumps({
-            "ok": True,
-            "mode": "cert-dry-run",
-            "domain": domain,
-            "source_dir": str(source_dir),
-            "files_planned": len(rel_list),
-            "bytes_total": bytes_total,
-            "archive_bytes": len(payload),
-            "payload_sha256": payload_sha256,
-            "files": rel_list,
-        }, indent=2, ensure_ascii=False))
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    "mode": "cert-dry-run",
+                    "domain": domain,
+                    "source_dir": str(source_dir),
+                    "files_planned": len(rel_list),
+                    "bytes_total": bytes_total,
+                    "archive_bytes": len(payload),
+                    "payload_sha256": payload_sha256,
+                    "files": rel_list,
+                },
+                indent=2,
+                ensure_ascii=False,
+            )
+        )
         return 0
 
     ticket = str(args.ticket or "").strip()
@@ -183,11 +195,16 @@ def main(argv: list[str] | None = None) -> int:
             [
                 cert_tool,
                 "issue",
-                "--domain", domain,
-                "--action", "deploy",
-                "--ticket", ticket,
-                "--ttl", args.ttl,
-                "--out", str(cert_dir),
+                "--domain",
+                domain,
+                "--action",
+                "deploy",
+                "--ticket",
+                ticket,
+                "--ttl",
+                args.ttl,
+                "--out",
+                str(cert_dir),
             ],
             check=True,
             stdout=subprocess.PIPE,
@@ -197,10 +214,14 @@ def main(argv: list[str] | None = None) -> int:
         proc = subprocess.run(
             [
                 "ssh",
-                "-i", str(cert_dir / "id_ed25519"),
-                "-o", f"CertificateFile={cert_dir / 'id_ed25519-cert.pub'}",
-                "-o", "IdentitiesOnly=yes",
-                "-o", "BatchMode=yes",
+                "-i",
+                str(cert_dir / "id_ed25519"),
+                "-o",
+                f"CertificateFile={cert_dir / 'id_ed25519-cert.pub'}",
+                "-o",
+                "IdentitiesOnly=yes",
+                "-o",
+                "BatchMode=yes",
                 target,
             ],
             input=payload,

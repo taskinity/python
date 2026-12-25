@@ -193,7 +193,11 @@ class PersonAuthDeviceClient:
             raise PersonAuthError(f"GET /oauth/userinfo: non-JSON response (HTTP {status})", status=status) from None
         if status >= 400 or (isinstance(payload, dict) and payload.get("error")):
             err = str(payload.get("error") or "invalid_token") if isinstance(payload, dict) else "server_error"
-            desc = str(payload.get("error_description") or f"HTTP {status}") if isinstance(payload, dict) else f"HTTP {status}"
+            desc = (
+                str(payload.get("error_description") or f"HTTP {status}")
+                if isinstance(payload, dict)
+                else f"HTTP {status}"
+            )
             raise PersonAuthError(desc, status=status, error=err)
         return payload
 

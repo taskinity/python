@@ -15,7 +15,9 @@ from .remote_sync import CONFLICT_POLICIES, DIRECTIONS, SyncError, sync_remote
 def add_remote_parser(sub: Any) -> None:
     parser = sub.add_parser("remote", help="Use tickets on api.taskinity.com and sync them with a local Planfile.")
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--api-url", default=None, help=f"API address (default: TASKINITY_API_URL or {DEFAULT_API_URL}).")
+    common.add_argument(
+        "--api-url", default=None, help=f"API address (default: TASKINITY_API_URL or {DEFAULT_API_URL})."
+    )
     project = argparse.ArgumentParser(add_help=False, parents=[common])
     project.add_argument("--project", required=True, help="[domain]/[org]/[project]")
     cmds = parser.add_subparsers(dest="remote_cmd", required=True)

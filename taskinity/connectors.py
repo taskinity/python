@@ -111,7 +111,11 @@ def _request_json(
     except ValueError:
         raise ConnectorError(f"Non-JSON response from {urlsplit(url).netloc} (HTTP {status})") from None
     if status >= 400:
-        msg = decoded.get("message") or decoded.get("error") or f"HTTP {status}" if isinstance(decoded, dict) else f"HTTP {status}"
+        msg = (
+            decoded.get("message") or decoded.get("error") or f"HTTP {status}"
+            if isinstance(decoded, dict)
+            else f"HTTP {status}"
+        )
         raise ConnectorError(f"Connector HTTP {status}: {msg}")
     return decoded
 
@@ -144,7 +148,11 @@ def list_remote_tickets(
                 title=str(it.get("title") or ""),
                 description=str(it.get("body") or ""),
                 status=_normalize_status(str(it.get("state") or "open")),
-                labels=[str(lbl.get("name")) for lbl in (it.get("labels") or []) if isinstance(lbl, dict) and lbl.get("name")],
+                labels=[
+                    str(lbl.get("name"))
+                    for lbl in (it.get("labels") or [])
+                    if isinstance(lbl, dict) and lbl.get("name")
+                ],
                 url=it.get("html_url"),
             )
             for it in items
@@ -156,7 +164,9 @@ def list_remote_tickets(
         if token:
             headers["PRIVATE-TOKEN"] = token
         proj = quote(project_ref.strip("/"), safe="")
-        data = _request_json("GET", f"{base}/api/v4/projects/{proj}/issues?state=opened&per_page=50", headers, transport=transport)
+        data = _request_json(
+            "GET", f"{base}/api/v4/projects/{proj}/issues?state=opened&per_page=50", headers, transport=transport
+        )
         items = data if isinstance(data, list) else []
         return [
             ExternalTicket(
@@ -177,7 +187,9 @@ def list_remote_tickets(
         if token:
             headers["Authorization"] = f"token {token}"
         repo = project_ref.strip("/")
-        data = _request_json("GET", f"{base}/api/v1/repos/{repo}/issues?state=open&limit=50", headers, transport=transport)
+        data = _request_json(
+            "GET", f"{base}/api/v1/repos/{repo}/issues?state=open&limit=50", headers, transport=transport
+        )
         items = data if isinstance(data, list) else []
         return [
             ExternalTicket(
@@ -186,7 +198,11 @@ def list_remote_tickets(
                 title=str(it.get("title") or ""),
                 description=str(it.get("body") or ""),
                 status=_normalize_status(str(it.get("state") or "open")),
-                labels=[str(lbl.get("name")) for lbl in (it.get("labels") or []) if isinstance(lbl, dict) and lbl.get("name")],
+                labels=[
+                    str(lbl.get("name"))
+                    for lbl in (it.get("labels") or [])
+                    if isinstance(lbl, dict) and lbl.get("name")
+                ],
                 url=it.get("html_url"),
             )
             for it in items
@@ -247,7 +263,9 @@ def list_remote_tickets(
         elif token:
             headers["Authorization"] = f"Bearer {token}"
         jql = f"project = {project_ref}" if project_ref else "ORDER BY updated DESC"
-        data = _request_json("GET", f"{base}/rest/api/3/search/jql?jql={quote(jql, safe='')}&maxResults=50", headers, transport=transport)
+        data = _request_json(
+            "GET", f"{base}/rest/api/3/search/jql?jql={quote(jql, safe='')}&maxResults=50", headers, transport=transport
+        )
         items = data.get("issues", []) if isinstance(data, dict) else []
         out: list[ExternalTicket] = []
         for it in items:
@@ -255,7 +273,11 @@ def list_remote_tickets(
                 continue
             fields = it.get("fields") or {}
             st = (fields.get("status") or {}).get("name", "open") if isinstance(fields.get("status"), dict) else "open"
-            pr = (fields.get("priority") or {}).get("name", "normal") if isinstance(fields.get("priority"), dict) else "normal"
+            pr = (
+                (fields.get("priority") or {}).get("name", "normal")
+                if isinstance(fields.get("priority"), dict)
+                else "normal"
+            )
             out.append(
                 ExternalTicket(
                     provider=prov,
@@ -281,7 +303,13 @@ def list_remote_tickets(
           }
         }
         """.strip()
-        data = _request_json("POST", f"{base}/graphql", headers, payload={"query": query, "variables": {"first": 50}}, transport=transport)
+        data = _request_json(
+            "POST",
+            f"{base}/graphql",
+            headers,
+            payload={"query": query, "variables": {"first": 50}},
+            transport=transport,
+        )
         nodes = (((data.get("data") or {}).get("issues") or {}).get("nodes") or []) if isinstance(data, dict) else []
         return [
             ExternalTicket(
@@ -291,7 +319,11 @@ def list_remote_tickets(
                 description=str(n.get("description") or ""),
                 status=_normalize_status(str(((n.get("state") or {}).get("name")) or "open")),
                 priority=_normalize_priority(n.get("priorityLabel")),
-                labels=[str(lbl.get("name")) for lbl in (((n.get("labels") or {}).get("nodes")) or []) if isinstance(lbl, dict) and lbl.get("name")],
+                labels=[
+                    str(lbl.get("name"))
+                    for lbl in (((n.get("labels") or {}).get("nodes")) or [])
+                    if isinstance(lbl, dict) and lbl.get("name")
+                ],
                 url=n.get("url"),
             )
             for n in nodes
@@ -302,7 +334,9 @@ def list_remote_tickets(
         key = env.get("TRELLO_API_KEY", "")
         token = env.get("TRELLO_TOKEN", "")
         board = quote(project_ref.strip("/"), safe="")
-        data = _request_json("GET", f"{base}/1/boards/{board}/cards?key={quote(key)}&token={quote(token)}", headers, transport=transport)
+        data = _request_json(
+            "GET", f"{base}/1/boards/{board}/cards?key={quote(key)}&token={quote(token)}", headers, transport=transport
+        )
         items = data if isinstance(data, list) else []
         return [
             ExternalTicket(
@@ -311,7 +345,9 @@ def list_remote_tickets(
                 title=str(c.get("name") or ""),
                 description=str(c.get("desc") or ""),
                 status="done" if c.get("closed") else "open",
-                labels=[str(lbl.get("name")) for lbl in (c.get("labels") or []) if isinstance(lbl, dict) and lbl.get("name")],
+                labels=[
+                    str(lbl.get("name")) for lbl in (c.get("labels") or []) if isinstance(lbl, dict) and lbl.get("name")
+                ],
                 url=c.get("shortUrl"),
             )
             for c in items
@@ -430,7 +466,11 @@ def create_remote_ticket(
             },
             transport=transport,
         )
-        return {"provider": prov, "external_id": str(res.get("key") or res.get("id")), "url": f"{base}/browse/{res.get('key')}"}
+        return {
+            "provider": prov,
+            "external_id": str(res.get("key") or res.get("id")),
+            "url": f"{base}/browse/{res.get('key')}",
+        }
 
     token = env.get("TASKINITY_GENERIC_TOKEN") or ""
     if token:

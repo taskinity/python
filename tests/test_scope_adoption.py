@@ -21,7 +21,13 @@ from taskinity.ssh_ca_signer import (
 
 PACKAGE = Path(taskinity.__file__).parent
 SCOPE = "scope://github.com/acme/app"
-INVALID = ["github.com/Acme/app", "github.com/acme/my.app", "github.com/acme/my_app", "gitlab.com/a/b/c", "github.com/acme/app-"]
+INVALID = [
+    "github.com/Acme/app",
+    "github.com/acme/my.app",
+    "github.com/acme/my_app",
+    "gitlab.com/a/b/c",
+    "github.com/acme/app-",
+]
 
 
 def grant(scope: str) -> dict:
@@ -46,7 +52,13 @@ def test_project_path_and_scope_are_one_to_one():
 
 def test_a_grant_names_only_a_valid_project_scope():
     assert Grant.parse(grant(SCOPE)).scope == SCOPE
-    for scope in [*(f"scope://{path}" for path in INVALID), SCOPE + "/dev", SCOPE + "/", "scope://github.com/acme", "github.com/acme/app"]:
+    for scope in [
+        *(f"scope://{path}" for path in INVALID),
+        SCOPE + "/dev",
+        SCOPE + "/",
+        "scope://github.com/acme",
+        "github.com/acme/app",
+    ]:
         with pytest.raises(ValueError):
             Grant.parse(grant(scope))
 
@@ -64,7 +76,10 @@ def test_a_project_without_a_scope_is_refused_only_with_authentication():
 def test_deploy_broker_uses_the_same_grammar():
     assert validate_scope_uri(SCOPE + "/vm-01/tom") == SCOPE + "/vm-01/tom"
     assert validate_service_uri("service://github.com/acme/app/deploy-broker")
-    for check, value in ((validate_scope_uri, "scope://github.com/Acme/app"), (validate_service_uri, "service://github.com/acme/app")):
+    for check, value in (
+        (validate_scope_uri, "scope://github.com/Acme/app"),
+        (validate_service_uri, "service://github.com/acme/app"),
+    ):
         with pytest.raises(BrokerError):
             check(value)
 
@@ -75,7 +90,8 @@ def ticket(ticket_id: str, status: str = "done", revision=3, **extra) -> dict:
 
 def confirm(*rows, scope=SCOPE) -> dict:
     return {
-        "schema": "taskinity.readiness-confirmations/v1", "scope": scope,
+        "schema": "taskinity.readiness-confirmations/v1",
+        "scope": scope,
         "confirmations": [{"ticket_id": i, "revision": r, "verified_by": "validator"} for i, r in rows],
     }
 
@@ -94,17 +110,37 @@ def test_done_is_a_claim_until_its_revision_is_confirmed():
 
 
 def test_blocked_and_unknown_stay_separate():
-    tickets = [ticket("A", "open", blocked_by=["B"]), ticket("B", "blocked"), ticket("C", "open", blocked_by=["Z"]),
-               ticket("D", "looks ready"), ticket("E", "open", blocked_by=["F"]), ticket("F"), ticket("G", "canceled")]
+    tickets = [
+        ticket("A", "open", blocked_by=["B"]),
+        ticket("B", "blocked"),
+        ticket("C", "open", blocked_by=["Z"]),
+        ticket("D", "looks ready"),
+        ticket("E", "open", blocked_by=["F"]),
+        ticket("F"),
+        ticket("G", "canceled"),
+    ]
     assert facts(tickets) == {
-        "A": (False, True, False), "B": (False, True, False), "C": (False, False, True), "D": (False, False, True),
-        "E": (False, False, False), "F": (False, False, False)}
+        "A": (False, True, False),
+        "B": (False, True, False),
+        "C": (False, False, True),
+        "D": (False, False, True),
+        "E": (False, False, False),
+        "F": (False, False, False),
+    }
 
 
-@pytest.mark.parametrize("bad", [
-    confirm(("A", 3), scope="scope://github.com/other/app"), confirm(("X", 3)), {"confirmations": []}, [],
-    {**confirm(), "confirmations": [{"ticket_id": "A", "revision": 3}]}, confirm(("A", True)), confirm(("A", None)),
-])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        confirm(("A", 3), scope="scope://github.com/other/app"),
+        confirm(("X", 3)),
+        {"confirmations": []},
+        [],
+        {**confirm(), "confirmations": [{"ticket_id": "A", "revision": 3}]},
+        confirm(("A", True)),
+        confirm(("A", None)),
+    ],
+)
 def test_unclear_confirmations_are_refused(bad):
     with pytest.raises(ValueError):
         readiness_snapshot(SCOPE, [ticket("A")], bad)
@@ -116,7 +152,10 @@ def test_command_describes_tickets_without_changing_them(tmp_path, monkeypatch, 
     project = tmp_path / "github.com" / "acme" / "app"
     project.mkdir(parents=True)
     assert main(["tickets", "create", *common, "--title", "Deploy"]) == 0
-    assert main(["tickets", "update", json.loads(capsys.readouterr().out)["ticket"]["id"], *common, "--status", "done"]) == 0
+    assert (
+        main(["tickets", "update", json.loads(capsys.readouterr().out)["ticket"]["id"], *common, "--status", "done"])
+        == 0
+    )
     capsys.readouterr()
     before = {path: path.read_bytes() for path in project.rglob("*") if path.is_file()}
     assert main(["tickets", "readiness", *common]) == 0

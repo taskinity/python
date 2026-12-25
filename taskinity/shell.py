@@ -90,7 +90,9 @@ def run_shell(
         return target
 
     if interactive:
-        err_stream.write("Taskinity Shell. Commands: help, projects, use <coord>, init <coord>, tickets, create, update, queue, sync, plan, oqllm, ask, /exit\n")
+        err_stream.write(
+            "Taskinity Shell. Commands: help, projects, use <coord>, init <coord>, tickets, create, update, queue, sync, plan, oqllm, ask, /exit\n"
+        )
         err_stream.flush()
 
     had_error = False
@@ -153,7 +155,11 @@ def run_shell(
                     _emit({"ok": True, "platforms": list_platforms()})
                 elif sub == "doctor":
                     client = lockerless_client or build_lockerless_client()
-                    provs = [p.strip() for p in kv.get("providers", "github,gitlab,onedev,jira,linear").split(",") if p.strip()]
+                    provs = [
+                        p.strip()
+                        for p in kv.get("providers", "github,gitlab,onedev,jira,linear").split(",")
+                        if p.strip()
+                    ]
                     _emit({"ok": True, "providers": check_providers(client, provs)})
                 else:
                     raise ValueError(f"Unknown vault subcommand: {sub}")

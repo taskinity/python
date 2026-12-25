@@ -6,12 +6,14 @@ import json
 import os
 import shutil
 import stat
+import tempfile
 import threading
 import unittest
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from taskinity.access import AccessPolicy
 from taskinity.connectors import list_remote_tickets
 from taskinity.layout import (
     init_project,
@@ -45,7 +47,6 @@ from taskinity.planfile_bridge import (
     update_ticket,
 )
 from taskinity.platforms import PLATFORMS, list_platforms
-from taskinity.access import AccessPolicy
 from taskinity.rest_api import TaskinityRestServer
 from taskinity.shell import run_shell
 from taskinity.wellman_uri import invoke_uri
@@ -59,16 +60,19 @@ class FakePersonAuthTransport:
     def __call__(self, method: str, url: str, headers: dict[str, str], body: bytes | None) -> tuple[int, bytes]:
         raw_body = body.decode("utf-8") if body else ""
         if method == "POST" and url.endswith("/oauth/device"):
-            return 200, json.dumps(
-                {
-                    "device_code": "pa_dev_t1",
-                    "user_code": "TASK-9001",
-                    "verification_uri": "https://personauth.com/device",
-                    "verification_uri_complete": "https://personauth.com/device?user_code=TASK-9001",
-                    "expires_in": 600,
-                    "interval": 5,
-                }
-            ).encode()
+            return (
+                200,
+                json.dumps(
+                    {
+                        "device_code": "pa_dev_t1",
+                        "user_code": "TASK-9001",
+                        "verification_uri": "https://personauth.com/device",
+                        "verification_uri_complete": "https://personauth.com/device?user_code=TASK-9001",
+                        "expires_in": 600,
+                        "interval": 5,
+                    }
+                ).encode(),
+            )
         if method == "POST" and url.endswith("/oauth/token"):
             self.poll_step += 1
             if self.poll_step == 1:
@@ -110,15 +114,18 @@ class FakeLockerlessTransport:
         if headers.get("Authorization") not in {"Bearer lk_svc_test", "Bearer pa_tok_taskinity_1"}:
             return 401, json.dumps({"ok": False, "error": "unauthorized"}).encode()
         if method == "GET" and url.endswith("/api/v1/secrets"):
-            return 200, json.dumps(
-                {
-                    "ok": True,
-                    "secrets": [
-                        {"name": e["name"], "origins": e["origins"], "fields": list(e["fields"].keys())}
-                        for e in self.secrets.values()
-                    ],
-                }
-            ).encode()
+            return (
+                200,
+                json.dumps(
+                    {
+                        "ok": True,
+                        "secrets": [
+                            {"name": e["name"], "origins": e["origins"], "fields": list(e["fields"].keys())}
+                            for e in self.secrets.values()
+                        ],
+                    }
+                ).encode(),
+            )
         if method == "POST" and "/api/v1/secrets/" in url and url.endswith("/lease"):
             payload = json.loads(body.decode("utf-8")) if body else {}
             name = url.split("/api/v1/secrets/")[1].split("/lease")[0]
@@ -130,15 +137,18 @@ class FakeLockerlessTransport:
             field = str(payload.get("field", ""))
             if field not in entry["fields"]:
                 return 403, json.dumps({"ok": False, "error": "vault_field_empty"}).encode()
-            return 200, json.dumps(
-                {
-                    "ok": True,
-                    "lease_id": f"lease_{name}_{field}",
-                    "secret": entry["fields"][field],
-                    "expires_in_seconds": int(payload.get("ttl", 120)),
-                    "vault_entry_id": name,
-                }
-            ).encode()
+            return (
+                200,
+                json.dumps(
+                    {
+                        "ok": True,
+                        "lease_id": f"lease_{name}_{field}",
+                        "secret": entry["fields"][field],
+                        "expires_in_seconds": int(payload.get("ttl", 120)),
+                        "vault_entry_id": name,
+                    }
+                ).encode(),
+            )
         return 404, json.dumps({"ok": False, "error": "not_found"}).encode()
 
 
@@ -150,78 +160,110 @@ class FakeOQLLMTransport:
             return 200, json.dumps({"data": [{"id": "oql"}, {"id": "qwen2.5:7b"}]}).encode()
         if method == "POST" and url.endswith("/v1/poa/route"):
             req = json.loads(body.decode("utf-8")) if body else {}
-            return 200, json.dumps(
-                {
-                    "ok": True,
-                    "executed": False,
-                    "autonomy_mode": req.get("autonomy_mode", "suggest"),
-                    "uri": "proc://taskinity/processes/queue",
-                    "procedure": "oqllm.operational.execute",
-                    "summary": f"Planned route for: {req.get('query', '')[:60]}",
-                }
-            ).encode()
+            return (
+                200,
+                json.dumps(
+                    {
+                        "ok": True,
+                        "executed": False,
+                        "autonomy_mode": req.get("autonomy_mode", "suggest"),
+                        "uri": "proc://taskinity/processes/queue",
+                        "procedure": "oqllm.operational.execute",
+                        "summary": f"Planned route for: {req.get('query', '')[:60]}",
+                    }
+                ).encode(),
+            )
         return 404, json.dumps({"error": "not_found"}).encode()
 
 
 class FakeTicketsTransport:
     def __call__(self, method: str, url: str, headers: dict[str, str], body: bytes | None) -> tuple[int, bytes]:
         if "/rest/api/3/search/jql" in url:
-            return 200, json.dumps(
-                {
-                    "issues": [
-                        {
-                            "key": "HR-42",
-                            "fields": {
-                                "summary": "Utwórz konto PersonAuth dla pracownika",
-                                "description": "Onboarding bez Git",
-                                "status": {"name": "Open"},
-                                "priority": {"name": "High"},
-                                "labels": ["hr", "onboarding"],
-                            },
-                        }
-                    ]
-                }
-            ).encode()
+            return (
+                200,
+                json.dumps(
+                    {
+                        "issues": [
+                            {
+                                "key": "HR-42",
+                                "fields": {
+                                    "summary": "Utwórz konto PersonAuth dla pracownika",
+                                    "description": "Onboarding bez Git",
+                                    "status": {"name": "Open"},
+                                    "priority": {"name": "High"},
+                                    "labels": ["hr", "onboarding"],
+                                },
+                            }
+                        ]
+                    }
+                ).encode(),
+            )
         if url.endswith("/graphql"):
-            return 200, json.dumps(
-                {
-                    "data": {
-                        "issues": {
-                            "nodes": [
-                                {
-                                    "id": "lin-1",
-                                    "identifier": "OPS-19",
-                                    "title": "Eskalacja SLA",
-                                    "description": "Analiza VIP",
-                                    "priorityLabel": "High",
-                                    "state": {"name": "Todo"},
-                                    "labels": {"nodes": [{"name": "sla"}]},
-                                    "url": "https://linear.app/acme/issue/OPS-19",
-                                }
-                            ]
+            return (
+                200,
+                json.dumps(
+                    {
+                        "data": {
+                            "issues": {
+                                "nodes": [
+                                    {
+                                        "id": "lin-1",
+                                        "identifier": "OPS-19",
+                                        "title": "Eskalacja SLA",
+                                        "description": "Analiza VIP",
+                                        "priorityLabel": "High",
+                                        "state": {"name": "Todo"},
+                                        "labels": {"nodes": [{"name": "sla"}]},
+                                        "url": "https://linear.app/acme/issue/OPS-19",
+                                    }
+                                ]
+                            }
                         }
                     }
-                }
-            ).encode()
+                ).encode(),
+            )
         if url.endswith("/api/v2/tickets.json"):
-            return 200, json.dumps(
-                {"tickets": [{"id": 884, "subject": "Webhook error", "description": "Retry needed", "status": "open", "priority": "high", "tags": ["tier2"]}]}
-            ).encode()
+            return (
+                200,
+                json.dumps(
+                    {
+                        "tickets": [
+                            {
+                                "id": 884,
+                                "subject": "Webhook error",
+                                "description": "Retry needed",
+                                "status": "open",
+                                "priority": "high",
+                                "tags": ["tier2"],
+                            }
+                        ]
+                    }
+                ).encode(),
+            )
         if url.endswith("/tickets") and method == "GET":
-            return 200, json.dumps(
-                {"tickets": [{"id": "ERP-1", "title": "Rozlicz fakturę KSeF", "status": "open", "priority": "high", "labels": ["finance"]}]}
-            ).encode()
+            return (
+                200,
+                json.dumps(
+                    {
+                        "tickets": [
+                            {
+                                "id": "ERP-1",
+                                "title": "Rozlicz fakturę KSeF",
+                                "status": "open",
+                                "priority": "high",
+                                "labels": ["finance"],
+                            }
+                        ]
+                    }
+                ).encode(),
+            )
         return 404, json.dumps({"error": "not_found"}).encode()
 
 
 class TaskinityPlatformTests(unittest.TestCase):
     def setUp(self) -> None:
-        # Place ephemeral test workspace under /home/tom/github/taskinity (no .git ancestor, no /tmp)
-        parent = Path(__file__).resolve().parents[2]
-        self.test_root = parent / f".test-ws-{os.getpid()}-{id(self)}"
-        if self.test_root.exists():
-            shutil.rmtree(self.test_root)
-        self.test_root.mkdir(parents=True, exist_ok=True)
+        # Outside any Git repository: next to the checkout would be inside one for a linked worktree.
+        self.test_root = Path(tempfile.mkdtemp(prefix="taskinity-test-ws-"))
         self.addCleanup(lambda: shutil.rmtree(self.test_root, ignore_errors=True))
 
     def test_18_platforms_and_personauth_device_flow(self) -> None:
@@ -320,19 +362,27 @@ class TaskinityPlatformTests(unittest.TestCase):
 
         # Sync external operational tickets into Planfile (dry-run then apply)
         tickets_transport = FakeTicketsTransport()
-        dry = sync_project(ops_dir, provider="jira", origin="https://acme.atlassian.net", dry_run=True, transport=tickets_transport)
+        dry = sync_project(
+            ops_dir, provider="jira", origin="https://acme.atlassian.net", dry_run=True, transport=tickets_transport
+        )
         self.assertTrue(dry["dry_run"])
         self.assertEqual(dry["imported"][0]["action"], "would_create")
 
-        applied = sync_project(ops_dir, provider="jira", origin="https://acme.atlassian.net", dry_run=False, transport=tickets_transport)
+        applied = sync_project(
+            ops_dir, provider="jira", origin="https://acme.atlassian.net", dry_run=False, transport=tickets_transport
+        )
         self.assertFalse(applied["dry_run"])
         self.assertEqual(applied["imported"][0]["action"], "created")
         self.assertEqual(len(list_tickets(ops_dir, status="open")), 2)
 
         # Verify multi-platform normalized connectors
-        lin = list_remote_tickets("linear", "https://api.linear.app", {"LINEAR_API_KEY": "k"}, transport=tickets_transport)
+        lin = list_remote_tickets(
+            "linear", "https://api.linear.app", {"LINEAR_API_KEY": "k"}, transport=tickets_transport
+        )
         self.assertEqual(lin[0].external_id, "OPS-19")
-        zd = list_remote_tickets("zendesk", "https://acme.zendesk.com", {"ZENDESK_API_TOKEN": "z"}, transport=tickets_transport)
+        zd = list_remote_tickets(
+            "zendesk", "https://acme.zendesk.com", {"ZENDESK_API_TOKEN": "z"}, transport=tickets_transport
+        )
         self.assertEqual(zd[0].external_id, "884")
 
         # Scan workspace finds non-Git operational project + legacy migration plan works
@@ -399,7 +449,10 @@ class TaskinityPlatformTests(unittest.TestCase):
                 "jsonrpc": "2.0",
                 "id": 2,
                 "method": "tools/call",
-                "params": {"name": "taskinity_create_ticket", "arguments": {"project": "ops.taskinity.com/finance/invoicing", "title": "Nope"}},
+                "params": {
+                    "name": "taskinity_create_ticket",
+                    "arguments": {"project": "ops.taskinity.com/finance/invoicing", "title": "Nope"},
+                },
             }
         )
         self.assertTrue(blocked["result"]["isError"])
@@ -411,7 +464,10 @@ class TaskinityPlatformTests(unittest.TestCase):
                     "jsonrpc": "2.0",
                     "id": 3,
                     "method": "tools/call",
-                    "params": {"name": "taskinity_create_ticket", "arguments": {"project": "ops.taskinity.com/finance/invoicing", "title": "Created via MCP"}},
+                    "params": {
+                        "name": "taskinity_create_ticket",
+                        "arguments": {"project": "ops.taskinity.com/finance/invoicing", "title": "Created via MCP"},
+                    },
                 }
             )
             self.assertFalse(allowed["result"]["isError"])

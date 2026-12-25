@@ -27,14 +27,25 @@ from taskinity.remote_sync import SyncError, sync_remote  # noqa: F401
 
 # Optional legacy Flow DSL functionality (may require pandas/schedule/loguru/requests)
 try:
-    from taskinity.core.taskinity_core import FlowStatus, REGISTRY, flow, parse_dsl, run_flow_from_dsl, task  # noqa: F401
+    from taskinity.core.taskinity_core import (  # noqa: F401
+        REGISTRY,
+        FlowStatus,
+        flow,
+        parse_dsl,
+        run_flow_from_dsl,
+        task,
+    )
     from taskinity.parallel_executor import ParallelFlowExecutor, run_parallel_flow_from_dsl  # noqa: F401
 except ImportError:
     pass
 
 try:
-    from taskinity.flow_visualizer import generate_ascii_diagram, generate_mermaid_from_dsl, visualize_flow  # noqa: F401
     from taskinity.execution_visualizer import generate_execution_report, visualize_execution  # noqa: F401
+    from taskinity.flow_visualizer import (  # noqa: F401
+        generate_ascii_diagram,
+        generate_mermaid_from_dsl,
+        visualize_flow,
+    )
 except ImportError:
     pass
 
@@ -52,13 +63,22 @@ except ImportError:
     pass
 
 try:
-    from taskinity.notification_service import configure_notifications, notify_flow_status, test_notification  # noqa: F401
+    from taskinity.notification_service import (  # noqa: F401
+        configure_notifications,
+        notify_flow_status,
+        test_notification,
+    )
 except ImportError:
     pass
 
 try:
-    from taskinity.data_processors import CSVProcessor, DataProcessor, DatabaseProcessor, JSONProcessor  # noqa: F401
-    from taskinity.data_transformers import DataTransformer, FilterTransformer, MapTransformer, ReduceTransformer  # noqa: F401
+    from taskinity.data_processors import CSVProcessor, DatabaseProcessor, DataProcessor, JSONProcessor  # noqa: F401
+    from taskinity.data_transformers import (  # noqa: F401
+        DataTransformer,
+        FilterTransformer,
+        MapTransformer,
+        ReduceTransformer,
+    )
 except ImportError:
     pass
 
@@ -78,8 +98,20 @@ except ImportError:
     pass
 
 try:
-    from taskinity.utils import cache_result, retry, setup_logger, timed_execution, validate_json, validate_schema  # noqa: F401
-    from taskinity.examples import create_examples_directory, create_templates_directory, list_examples, list_templates  # noqa: F401
+    from taskinity.examples import (  # noqa: F401
+        create_examples_directory,
+        create_templates_directory,
+        list_examples,
+        list_templates,
+    )
+    from taskinity.utils import (  # noqa: F401
+        cache_result,
+        retry,
+        setup_logger,
+        timed_execution,
+        validate_json,
+        validate_schema,
+    )
 except ImportError:
     pass
 

@@ -3,6 +3,7 @@
 Taskinity - prosty framework do definiowania przepływów za pomocą dekoratorów i DSL.
 Pozwala na łatwe łączenie funkcji w przepływy i monitorowanie ich wykonania.
 """
+
 import functools
 import inspect
 import time
@@ -38,6 +39,7 @@ def task(
     validate_output: Optional[Callable] = None,
 ):
     """Dekorator do rejestrowania funkcji jako zadania w przepływie."""
+
     def decorator(func):
         task_name = name or func.__name__
         task_desc = description or func.__doc__ or ""
@@ -114,6 +116,7 @@ def task(
 
 def flow(name: Optional[str] = None, description: Optional[str] = None):
     """Dekorator do definiowania przepływu."""
+
     def decorator(func):
         flow_name = name or func.__name__
         flow_desc = description or func.__doc__ or ""
@@ -246,6 +249,7 @@ def run_flow_from_dsl(dsl_text: str, input_data: Dict[str, Any] = None) -> Dict[
 
 
 if __name__ == "__main__":
+
     @task(name="Pobieranie e-maili", description="Pobiera e-maile z serwera IMAP")
     def fetch_emails(server: str, username: str, password: str) -> List[Dict[str, Any]]:
         logger.info(f"Pobieranie e-maili z {server} dla użytkownika {username}")
@@ -282,7 +286,9 @@ if __name__ == "__main__":
         classify_emails -> [process_urgent_emails, process_regular_emails]
     """
     save_dsl(dsl_text, "email_processing.dsl")
-    results = run_flow_from_dsl(dsl_text, {"server": "imap.example.com", "username": "test@example.com", "password": "password123"})
+    results = run_flow_from_dsl(
+        dsl_text, {"server": "imap.example.com", "username": "test@example.com", "password": "password123"}
+    )
     print("Wyniki przepływu:", results)
     for flow_info in list_flows():
         print(f"Przepływ: {flow_info['name']} (status: {flow_info['status']})")

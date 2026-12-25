@@ -47,9 +47,7 @@ from .planfile_bridge import (
 from .platforms import list_platforms
 
 MAX_BODY = 1_048_576
-_PROJECT_SUBPATH_RE = re.compile(
-    r"^/api/v1/projects/(.+?)/(tickets(?:/([^/]+))?|sync|processes|oqllm/plan)$"
-)
+_PROJECT_SUBPATH_RE = re.compile(r"^/api/v1/projects/(.+?)/(tickets(?:/([^/]+))?|sync|processes|oqllm/plan)$")
 
 
 def build_openapi_spec() -> dict[str, Any]:
@@ -65,8 +63,12 @@ def build_openapi_spec() -> dict[str, Any]:
             "/openapi.json": {"get": {"summary": "OpenAPI 3.1 specification"}},
             "/api/v1/platforms": {"get": {"summary": "List 18 supported Git & operational ticketing platforms"}},
             "/api/v1/workspaces": {"get": {"summary": "Scan [domain]/[org]/[project] workspaces"}},
-            "/api/v1/workspaces/resolve": {"post": {"summary": "Resolve URL or canonical path into [domain]/[org]/[project]"}},
-            "/api/v1/workspaces/init": {"post": {"summary": "Initialize operational (non-Git) or Git project with .planfile/"}},
+            "/api/v1/workspaces/resolve": {
+                "post": {"summary": "Resolve URL or canonical path into [domain]/[org]/[project]"}
+            },
+            "/api/v1/workspaces/init": {
+                "post": {"summary": "Initialize operational (non-Git) or Git project with .planfile/"}
+            },
             "/api/v1/projects/{domain}/{org}/{project}/tickets": {
                 "get": {"summary": "List Planfile tickets for project"},
                 "post": {"summary": "Create Planfile ticket in project"},
@@ -75,10 +77,18 @@ def build_openapi_spec() -> dict[str, Any]:
                 "get": {"summary": "Get single Planfile ticket"},
                 "patch": {"summary": "Update Planfile ticket"},
             },
-            "/api/v1/projects/{domain}/{org}/{project}/sync": {"post": {"summary": "Sync external ticketing platform with Planfile (defaults dry_run=true)"}},
-            "/api/v1/projects/{domain}/{org}/{project}/processes": {"get": {"summary": "List runnable Planfile queue & waves for OQLLM"}},
-            "/api/v1/projects/{domain}/{org}/{project}/oqllm/plan": {"post": {"summary": "Generate OQLLM process proposal for a ticket"}},
-            "/api/v1/oqllm/route": {"post": {"summary": "Route natural language or URI process through OQLLM (suggest mode)"}},
+            "/api/v1/projects/{domain}/{org}/{project}/sync": {
+                "post": {"summary": "Sync external ticketing platform with Planfile (defaults dry_run=true)"}
+            },
+            "/api/v1/projects/{domain}/{org}/{project}/processes": {
+                "get": {"summary": "List runnable Planfile queue & waves for OQLLM"}
+            },
+            "/api/v1/projects/{domain}/{org}/{project}/oqllm/plan": {
+                "post": {"summary": "Generate OQLLM process proposal for a ticket"}
+            },
+            "/api/v1/oqllm/route": {
+                "post": {"summary": "Route natural language or URI process through OQLLM (suggest mode)"}
+            },
         },
     }
 
@@ -102,7 +112,12 @@ class _Handler(BaseHTTPRequestHandler):
         lengths = self.headers.get_all("Content-Length", [])
         if not lengths:
             return {}
-        if len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdigit() or "Transfer-Encoding" in self.headers:
+        if (
+            len(lengths) != 1
+            or not lengths[0].isascii()
+            or not lengths[0].isdigit()
+            or "Transfer-Encoding" in self.headers
+        ):
             raise ValueError("Expected one Content-Length header")
         size = int(lengths[0])
         if size > MAX_BODY:
@@ -169,7 +184,11 @@ class _Handler(BaseHTTPRequestHandler):
     def _serve(self) -> None:
         expected_host = f"127.0.0.1:{self.server.server_port}"
         host_headers = self.headers.get_all("Host")
-        if host_headers and host_headers != [expected_host] and host_headers != [f"localhost:{self.server.server_port}"]:
+        if (
+            host_headers
+            and host_headers != [expected_host]
+            and host_headers != [f"localhost:{self.server.server_port}"]
+        ):
             self._reply(403, {"error": "only loopback Host headers are accepted"})
             return
         if "Origin" in self.headers:
@@ -274,7 +293,12 @@ class _Handler(BaseHTTPRequestHandler):
                     return
 
                 if action == "tickets" and self.command == "GET":
-                    items = list_tickets(pdir, sprint=query.get("sprint", "current"), status=query.get("status"), label=query.get("label"))
+                    items = list_tickets(
+                        pdir,
+                        sprint=query.get("sprint", "current"),
+                        status=query.get("status"),
+                        label=query.get("label"),
+                    )
                     self._reply(200, {"ok": True, "project": canonical, "count": len(items), "tickets": items})
                     return
 

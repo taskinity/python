@@ -56,3 +56,49 @@ testpaths = ["tests"]
 python_files = "test_*.py"
 python_functions = "test_*"
 python_classes = "Test*"
+
+[tool.black]
+line-length = 120
+extend-exclude = "taskinity/_vendor/"
+
+[tool.isort]
+profile = "black"
+line_length = 120
+extend_skip_glob = ["taskinity/_vendor/*"]
+
+[tool.mypy]
+ignore_missing_imports = true
+
+# Modules with type errors from before mypy ran in CI. New modules are checked.
+# Remove a module from this list once its errors are fixed; do not add new ones.
+[[tool.mypy.overrides]]
+module = [
+    "taskinity._vendor.wellmanifest_scope",
+    "taskinity.api",
+    "taskinity.api_client",
+    "taskinity.cli",
+    "taskinity.core.taskinity_core",
+    "taskinity.dashboard",
+    "taskinity.data_processors",
+    "taskinity.data_transformers",
+    "taskinity.execution_visualizer",
+    "taskinity.extensions.code_converter",
+    "taskinity.extensions.mermaid_converter",
+    "taskinity.extensions.visualizer",
+    "taskinity.flow_dsl",
+    "taskinity.flow_schedule_model",
+    "taskinity.flow_scheduler",
+    "taskinity.flow_visualizer",
+    "taskinity.notification_service",
+    "taskinity.parallel_executor",
+    "taskinity.planfile_bridge",
+    "taskinity.platform_cli",
+    "taskinity.remote_sync",
+    "taskinity.rest_api",
+    "taskinity.scheduler",
+    "taskinity.scheduler_cli",
+    "taskinity.ssh_deploy_broker",
+    "taskinity.utils.benchmarks",
+    "taskinity.utils.validation",
+]
+ignore_errors = true

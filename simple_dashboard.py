@@ -3,28 +3,26 @@
 Prosty dashboard do monitorowania przepływów i logów taskinity.
 Minimalistyczna implementacja z użyciem FastAPI i HTML/JavaScript.
 """
-import os
-import json
+
 import base64
-from pathlib import Path
-from typing import Dict, List, Any, Optional
+import json
+import os
 from datetime import datetime
+from pathlib import Path
+from typing import Any, Dict, List, Optional
 
 import uvicorn
-from fastapi import FastAPI, Request, Form, HTTPException
+from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
+# Importy z taskinity
+from flow_dsl import list_dsl_files, list_flows, load_dsl, parse_dsl, run_flow_from_dsl, save_dsl
+
 # Import funkcji do wizualizacji
 from flow_visualizer import generate_mermaid_from_dsl, generate_mermaid_from_flow_history
-
-# Importy z taskinity
-from flow_dsl import (
-    parse_dsl, load_dsl, list_dsl_files, list_flows, 
-    run_flow_from_dsl, save_dsl
-)
 
 # Inicjalizacja aplikacji FastAPI
 app = FastAPI(title="taskinity Dashboard")
@@ -706,16 +704,19 @@ with open(BASE_DIR / "templates" / "index.html", "w") as f:
 </body>
 </html>""")
 
+
 # Modele danych
 class DSLRun(BaseModel):
     dsl: str
     use_file: bool = False
     input_data: Dict[str, Any] = {}
 
+
 # Endpoint główny - strona HTML
 @app.get("/", response_class=HTMLResponse)
 async def get_dashboard(request: Request):
     return templates.TemplateResponse("index.html", {"request": request})
+
 
 # API - lista przepływów
 @app.get("/api/flows")
@@ -723,17 +724,18 @@ async def api_flows():
     flows = list_flows()
     return flows
 
+
 # API - szczegóły przepływu
 @app.get("/api/flows/{flow_id}")
 async def api_flow_details(flow_id: str):
     flow_file = FLOWS_DIR / f"{flow_id}.json"
-    
+
     if not flow_file.exists():
         raise HTTPException(status_code=404, detail="Przepływ nie znaleziony")
-    
+
     with open(flow_file, "r") as f:
         flow_data = json.load(f)
-    
+
     # Dodanie informacji o zadaniach
     tasks = []
     for task_id in flow_data.get("tasks", []):
@@ -742,14 +744,15 @@ async def api_flow_details(flow_id: str):
             with open(task_file, "r") as f:
                 task_data = json.load(f)
                 tasks.append(task_data)
-    
+
     flow_data["tasks"] = tasks
-    
+
     # Generowanie diagramu Mermaid dla przepływu
     mermaid_code = generate_mermaid_from_flow_history(flow_id)
     flow_data["mermaid_diagram"] = mermaid_code
-    
+
     return flow_data
+
 
 # API - lista definicji DSL
 @app.get("/api/dsl")
@@ -757,24 +760,22 @@ async def api_dsl_list():
     dsl_files = list_dsl_files()
     return [{"name": dsl_file} for dsl_file in dsl_files]
 
+
 # API - szczegóły definicji DSL
 @app.get("/api/dsl/{name}")
 async def api_dsl_details(name: str):
     dsl_file = DSL_DIR / f"{name}"
-    
+
     if not dsl_file.exists():
         raise HTTPException(status_code=404, detail="Definicja DSL nie znaleziona")
-    
+
     dsl_content = load_dsl(str(dsl_file))
-    
+
     # Generowanie diagramu Mermaid dla DSL
     mermaid_code = generate_mermaid_from_dsl(dsl_content)
-    
-    return {
-        "name": name,
-        "content": dsl_content,
-        "mermaid_diagram": mermaid_code
-    }
+
+    return {"name": name, "content": dsl_content, "mermaid_diagram": mermaid_code}
+
 
 # API - logi
 @app.get("/api/logs")
@@ -783,13 +784,14 @@ async def api_logs(source: str = "flow"):
         log_file = LOGS_DIR / "flow.log"
     else:
         log_file = LOGS_DIR / "python.log"
-    
+
     content = ""
     if log_file.exists():
         with open(log_file, "r") as f:
             content = f.read()
-    
+
     return {"source": source, "content": content}
+
 
 # API - uruchomienie przepływu
 @app.post("/api/run")
@@ -802,38 +804,38 @@ async def api_run_flow(run_data: DSLRun):
             dsl_content = load_dsl(str(dsl_file))
         else:
             dsl_content = run_data.dsl
-        
+
         # Parsowanie DSL, aby uzyskać nazwę przepływu
         flow_def = parse_dsl(dsl_content)
         flow_name = flow_def.get("name", "UnknownFlow")
-        
+
         # Upewniamy się, że wszystkie zadania istnieją
         tasks_exist = True
         missing_tasks = []
-        
+
         for conn in flow_def.get("connections", []):
             source = conn.get("source")
             target = conn.get("target")
-            
+
             # Sprawdzamy, czy zadania są zarejestrowane w flow_dsl
             from flow_dsl import _REGISTERED_TASKS
-            
+
             if source not in _REGISTERED_TASKS:
                 tasks_exist = False
                 missing_tasks.append(source)
-            
+
             if target not in _REGISTERED_TASKS:
                 tasks_exist = False
                 missing_tasks.append(target)
-        
+
         if not tasks_exist:
             return {
                 "error": f"Brakujące zadania: {', '.join(set(missing_tasks))}. Upewnij się, że wszystkie zadania są zaimportowane i zarejestrowane."
             }
-        
+
         # Uruchomienie przepływu
         result = run_flow_from_dsl(dsl_content, run_data.input_data)
-        
+
         # Znalezienie ID przepływu (ostatni uruchomiony przepływ o tej nazwie)
         flows = list_flows()
         flow_id = None
@@ -841,17 +843,15 @@ async def api_run_flow(run_data: DSLRun):
             if flow.get("name") == flow_name:
                 flow_id = flow.get("flow_id")
                 break
-        
-        return {
-            "flow_id": flow_id,
-            "name": flow_name,
-            "result": result
-        }
+
+        return {"flow_id": flow_id, "name": flow_name, "result": result}
     except Exception as e:
         import traceback
+
         traceback_str = traceback.format_exc()
         print(f"Błąd podczas uruchamiania przepływu: {str(e)}\n{traceback_str}")
         return {"error": str(e)}
+
 
 # Uruchomienie serwera
 def main():
@@ -859,10 +859,10 @@ def main():
     os.makedirs(FLOWS_DIR, exist_ok=True)
     os.makedirs(LOGS_DIR, exist_ok=True)
     os.makedirs(DSL_DIR, exist_ok=True)
-    
+
     # Próba uruchomienia serwera na różnych portach
     ports = [12345, 23456, 34567, 45678, 56789, 10001, 10002, 10003]
-    
+
     for port in ports:
         try:
             print(f"Próba uruchomienia serwera na porcie {port}...")
@@ -875,6 +875,7 @@ def main():
                 print("Sprawdź, czy nie masz już uruchomionego dashboardu lub innej aplikacji na tych portach.")
                 print("Możesz również ręcznie zmodyfikować port w pliku simple_dashboard.py.")
                 break
+
 
 if __name__ == "__main__":
     main()
