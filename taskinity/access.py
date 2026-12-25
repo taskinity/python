@@ -17,6 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
+from ._vendor.wellmanifest_scope import ScopeError, parse_project_path, parse_scope
 from .layout import parse_coordinate
 from .personauth import DEFAULT_ISSUER, PersonAuthError
 
@@ -58,8 +59,16 @@ def grants_path() -> Path:
 
 
 def project_scope(target: str) -> str:
-    """Canonical ``scope://<domain>/<org>/<project>`` of a project URL, path or scope."""
-    return "scope://" + parse_coordinate(target).canonical_path
+    """Canonical ``scope://<domain>/<org>/<project>`` of a project URL or path.
+
+    The grammar comes from the pinned wellmanifest/scope standard. A project whose path is not a valid scope, for
+    example ``github.com/Acme/My.App``, raises ``ScopeError``: folding the name would let two projects share a scope.
+    """
+    scope = parse_project_path(parse_coordinate(target).canonical_path)
+    if scope.workspace is not None:
+        # gitlab.com/a/b/c is project c of the nested group a/b, not workspace c of project a/b.
+        raise ScopeError("SCOPE-PATH-001", "a nested group has no project scope")
+    return str(scope)
 
 
 def _forbidden(message: str) -> PersonAuthError:
@@ -98,7 +107,8 @@ class Grant:
         if set(operations) - OPERATIONS:
             raise ValueError(f"unknown operations: {sorted(set(operations) - OPERATIONS)}")
         scope = _required_text(raw, "scope")
-        if not scope.startswith("scope://") or project_scope(scope) != scope:
+        parsed = parse_scope(scope)
+        if str(parsed) != scope or parsed.workspace is not None:
             raise ValueError("scope must be canonical scope://<domain>/<org>/<project>")
         expires_at = None
         if raw.get("expires_at") is not None:
@@ -136,6 +146,16 @@ class Access:
     def require(self, operation: str, scope: str | None = None) -> None:
         if not self.allows(operation, scope):
             raise _forbidden(f"No active grant for {operation}" + (f" on {scope}" if scope else ""))
+
+
+    def scope_of(self, target: str) -> str | None:
+        """Scope of a project for ``allows`` and ``require``. The local operator needs none."""
+        if self.unrestricted:
+            return None
+        try:
+            return project_scope(target)
+        except ScopeError:
+            raise _forbidden("This project path is not a valid scope, so no grant can name it") from None
 
 
 # Without --require-auth the loopback server acts for the local operator, as before.

@@ -22,7 +22,6 @@ from .access import (
     Access,
     AccessPolicy,
     patch_operations,
-    project_scope,
     proposal_operations,
 )
 from .layout import (
@@ -151,9 +150,12 @@ class _Handler(BaseHTTPRequestHandler):
     @staticmethod
     def _readable(access: Access, item: dict[str, Any]) -> bool:
         # Other layouts take their coordinate from a file inside the project, which cannot prove a scope.
-        return item.get("layout") == "domain-org-project" and access.allows(
-            TICKETS_READ, project_scope(str(item["canonical_path"]))
-        )
+        try:
+            return item.get("layout") == "domain-org-project" and access.allows(
+                TICKETS_READ, access.scope_of(str(item["canonical_path"]))
+            )
+        except PersonAuthError:
+            return False
 
     def _needed_operations(self, action: str, body: dict[str, Any]) -> set[str]:
         if self.command == "GET":
@@ -215,7 +217,7 @@ class _Handler(BaseHTTPRequestHandler):
             if self.command == "POST" and path == "/api/v1/workspaces/resolve":
                 body = self._read_json_body()
                 coord = parse_coordinate(str(body.get("target") or ""))
-                access.require(TICKETS_READ, project_scope(coord.canonical_path))
+                access.require(TICKETS_READ, access.scope_of(coord.canonical_path))
                 self._reply(
                     200,
                     {
@@ -234,7 +236,7 @@ class _Handler(BaseHTTPRequestHandler):
             if self.command == "POST" and path == "/api/v1/workspaces/init":
                 body = self._read_json_body()
                 target = str(body.get("coordinate") or body.get("target") or "")
-                access.require(WORKSPACE_INIT, project_scope(target))
+                access.require(WORKSPACE_INIT, access.scope_of(target))
                 res = init_project(
                     self.server.workspace_root,
                     target,
@@ -263,7 +265,7 @@ class _Handler(BaseHTTPRequestHandler):
             if m:
                 coord_str, action, ticket_id = m.group(1), m.group(2), m.group(3)
                 canonical, pdir = self._resolve_project_dir(coord_str)
-                scope = project_scope(canonical)
+                scope = access.scope_of(canonical)
                 body = self._read_json_body() if self.command in {"POST", "PATCH"} else {}
                 for operation in self._needed_operations(action, body):
                     access.require(operation, scope)
