@@ -125,6 +125,30 @@ python3 scripts/device_sign_in_pilot.py --portal <katalog personauth/personauth-
 Pilot uruchamia prawdziwy portal, CLI i REST z tymczasową bazą. Sprawdza jednorazowe zatwierdzenie, odstęp między
 pytaniami, wydawcę i klienta w tokenie, dostęp tylko do odczytu, odmowę, cofnięcie i wygaśnięcie.
 
+### Pięć operacji dla agenta chmurowego
+
+Agent dostaje tylko te operacje. Działają tak samo przez MCP i z wiersza poleceń, bo obie drogi wysyłają to samo
+żądanie do REST API. O dostępie decyduje serwer.
+
+| Operacja | Wymagana zgoda | Co robi |
+|---|---|---|
+| `list_tickets`, `get_ticket` | `tickets.read` | odczytuje zadania |
+| `propose_priority` | `tickets.priority` | zmienia priorytet czekającego zadania; wymaga `expected_revision` z odczytu |
+| `record_gap` | `evidence.submit` | dopisuje do zadania pytanie o brakujący fakt |
+| `read_receipt` | `tickets.read` | podaje, kto, kiedy i które pola zmienił |
+
+```bash
+taskinity mcp --agent --api-url http://127.0.0.1:8765     # serwer MCP (stdio) tylko z tymi operacjami
+taskinity agent get-ticket --project github.com/acme/app --ticket-id PLF-001
+taskinity agent propose-priority --project github.com/acme/app --ticket-id PLF-001 \
+  --priority high --expected-revision '2026-12-25T21:47:35.292817+00:00'
+```
+
+Agent nie może tą drogą uruchomić zadania, zmienić jego statusu ani wykonawcy, zajrzeć do plików ani do Lockerless. Zmiany
+sprzed tej wersji w projektach bez pakietu `planfile` nie mają potwierdzeń. `read_receipt` działa z `taskinity rest`;
+publiczne `api.taskinity.com` nie ma jeszcze tej ścieżki. MCP działa lokalnie przez stdio: usługa w chmurze, która
+nie potrafi uruchomić lokalnego procesu, potrzebuje osobnego, uzgodnionego połączenia.
+
 ### Równoległe zmiany zadania
 
 Każde zadanie ma pole `revision`. Odeślij je w `PATCH` jako `expected_revision`: jeśli ktoś zmienił zadanie po Twoim

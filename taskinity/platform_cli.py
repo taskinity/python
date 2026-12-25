@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from .access import project_scope
+from .agent_tools import AgentMCPServer, add_agent_parser, run_agent
 from .layout import (
     assert_within_root,
     init_project,
@@ -51,6 +52,7 @@ from .platforms import (
     resolve_platform_specs,
 )
 from .readiness import readiness_snapshot
+from .remote import TaskinityRemoteClient
 from .remote_cli import add_remote_parser, run_remote
 from .rest_api import serve_rest
 from .shell import run_shell
@@ -68,6 +70,7 @@ from .wellman_uri import invoke_uri
 
 PLATFORM_COMMANDS = frozenset(
     {
+        "agent",
         "auth",
         "vault",
         "workspace",
@@ -265,6 +268,10 @@ def build_parser() -> argparse.ArgumentParser:
     # mcp
     mcp_p = sub.add_parser("mcp", help="Start Taskinity MCP JSON-RPC 2.0 server over stdio.")
     mcp_p.add_argument("--root", default=None)
+    mcp_p.add_argument(
+        "--agent", action="store_true", help="Offer only the cloud agent operations, through the REST API."
+    )
+    mcp_p.add_argument("--api-url", default=None, help="API address for --agent.")
 
     # uri
     uri_p = sub.add_parser("uri", help="Invoke a Wellman URI process (proc://taskinity/...).")
@@ -275,6 +282,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     # deploy-broker
     add_remote_parser(sub)
+    add_agent_parser(sub)
 
     broker_p = sub.add_parser(
         "deploy-broker", help="Start Twinerd/TellMesh SSH & Deploy Broker backed by Lockerless SSH CA."
@@ -300,6 +308,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.group == "remote":
         return run_remote(args)
+    if args.group == "agent":
+        return run_agent(args)
     overrides = load_platform_overrides(args.config)
 
     if args.group == "auth":
@@ -579,6 +589,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.group == "mcp":
+        if args.agent:
+            return serve_stdio(server=AgentMCPServer(lambda: TaskinityRemoteClient(args.api_url)))
         return serve_stdio(workspace_root=args.root)
 
     if args.group == "uri":
