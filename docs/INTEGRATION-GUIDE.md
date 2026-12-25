@@ -99,6 +99,11 @@ Plik jest czytany przy każdym żądaniu, więc usunięcie zgody działa od razu
 Zakres musi pasować dokładnie; `expires_at` jest opcjonalne i wymaga strefy czasowej. Serwer nadal słucha tylko
 na `127.0.0.1`. Bez `--require-auth` działa jak dotąd, z pełnym dostępem lokalnego operatora.
 
+Adres `scope://` musi spełniać normę [wellmanifest/scope](https://github.com/wellmanifest/scope) 0.7.0: małe litery, cyfry
+i łączniki. Projektu, którego ścieżka tego nie spełnia (np. `github.com/Acme/My.App`), nie można wpisać do zgody, więc przy
+`--require-auth` serwer odpowiada `403`. Wpis z takim adresem wyłącza cały plik zgód. Bez `--require-auth` takie projekty
+działają jak dotąd. Parser normy to niezmieniona kopia w `taskinity/_vendor`; źródło i skrót podaje `scope.lock.json`.
+
 ### Równoległe zmiany zadania
 
 Każde zadanie ma pole `revision`. Odeślij je w `PATCH` jako `expected_revision`: jeśli ktoś zmienił zadanie po Twoim
@@ -112,6 +117,27 @@ Historia zadania zapisuje autora jako `personauth:<sub>`.
 Projekt, który ma sprinty Planfile (`.planfile/sprints`), wymaga pakietu `planfile`. Gdy nie można go otworzyć, polecenia
 kończą się błędem, a REST odpowiada `503 planfile_unavailable`. Taskinity nie zakłada wtedy drugiego magazynu JSON.
 `TASKINITY_REQUIRE_PLANFILE=1` wymusza to dla wszystkich projektów.
+
+### Gotowość projektu
+
+```bash
+taskinity tickets readiness --project github.com/acme/app --confirmations potwierdzenia.json > snapshot.json
+```
+
+Polecenie opisuje fakty o ticketach dla profilu Wellm `deployment-readiness`. Niczego nie zmienia i samo nie ocenia
+gotowości; robi to Wellm. Status `done` to deklaracja. Liczy się jako dowód dopiero z potwierdzeniem dokładnie tej
+rewizji ticketu:
+
+```json
+{
+  "schema": "taskinity.readiness-confirmations/v1",
+  "scope": "scope://github.com/acme/app",
+  "confirmations": [{"ticket_id": "PLF-001", "revision": 3, "verified_by": "validator"}]
+}
+```
+
+Potwierdzenie starszej rewizji, nieznany status i blokujący ticket spoza listy dają `uncertain`, a nie gotowość. Taskinity
+nie sprawdza, kim jest `verified_by`; plik musi pochodzić z zaufanego źródła.
 
 ## 5. Zdalne API `api.taskinity.com` i synchronizacja z lokalnym Planfile
 

@@ -27,8 +27,6 @@ from .ssh_ca_signer import (
     DEFAULT_SSH_TARGET,
     MAX_ARCHIVE_BYTES,
     PUBKEY_RE,
-    SCOPE_RE,
-    SERVICE_RE,
     TICKET_RE,
     TTL_RE,
     BrokerError,

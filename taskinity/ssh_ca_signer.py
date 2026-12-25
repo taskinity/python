@@ -18,6 +18,8 @@ from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterator
 
+from ._vendor.wellmanifest_scope import ScopeError, parse_scope, parse_service_ref
+
 ALLOWED_DOMAINS = (
     "taskinity.com",
     "docs.taskinity.com",
@@ -35,8 +37,6 @@ DEFAULT_CA_ORIGIN = "https://prototypowanie.pl"
 DEFAULT_SSH_TARGET = "deploy@prototypowanie.pl"
 MAX_ARCHIVE_BYTES = 134_217_728  # 128 MiB
 
-SCOPE_RE = re.compile(r"^scope://[a-z0-9.-]+/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+){0,2}$")
-SERVICE_RE = re.compile(r"^service://[a-z0-9.-]+/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+){1,3}$")
 TICKET_RE = re.compile(r"^ticket-[0-9]{3,}$")
 PUBKEY_RE = re.compile(r"^(ssh-ed25519|ecdsa-sha2-nistp256|ssh-rsa) [A-Za-z0-9+/=]{16,}(?: [^\r\n\x00]{1,128})?$")
 TTL_RE = re.compile(r"^[1-9][0-9]{0,3}[sm]$")
@@ -54,15 +54,18 @@ class BrokerError(ValueError):
 
 def validate_scope_uri(scope: str) -> str:
     val = str(scope or "").strip()
-    if not SCOPE_RE.fullmatch(val):
-        raise BrokerError("vault_lease_scope_invalid", f"Invalid wellmanifest/scope URI: {val!r}", status=400)
-    return val
+    try:
+        return str(parse_scope(val))
+    except ScopeError:
+        raise BrokerError("vault_lease_scope_invalid", f"Invalid wellmanifest/scope URI: {val!r}", status=400) from None
 
 
 def validate_service_uri(service_ref: str) -> str:
     val = str(service_ref or "").strip()
-    if not SERVICE_RE.fullmatch(val):
-        raise BrokerError("invalid_service_reference", f"Invalid service:// URI: {val!r}", status=400)
+    try:
+        parse_service_ref(val)
+    except ScopeError:
+        raise BrokerError("invalid_service_reference", f"Invalid service:// URI: {val!r}", status=400) from None
     return val
 
 

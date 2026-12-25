@@ -1,0 +1,13 @@
+{
+  "schema": "taskinity.vendor-lock/v1",
+  "repository": "https://github.com/wellmanifest/scope",
+  "version": "0.7.0",
+  "commit": "64108e330aac526194d02e1616a0d260bb608e0e",
+  "license": "Apache-2.0",
+  "files": {
+    "wellmanifest_scope.py": {
+      "source": "standard/reference.py",
+      "sha256": "835f336bf91080bee67937ae18d53f02b93d4561b09f021c74f41e302573f362"
+    }
+  }
+}

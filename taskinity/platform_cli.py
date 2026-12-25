@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from .access import project_scope
 from .layout import (
     assert_within_root,
     init_project,
@@ -49,6 +50,7 @@ from .platforms import (
     load_platform_overrides,
     resolve_platform_specs,
 )
+from .readiness import readiness_snapshot
 from .remote_cli import add_remote_parser, run_remote
 from .rest_api import serve_rest
 from .shell import run_shell
@@ -187,6 +189,12 @@ def build_parser() -> argparse.ArgumentParser:
     tk_next.add_argument("--project", required=True)
     tk_next.add_argument("--root", default=".")
     tk_next.add_argument("--sprint", default="current")
+
+    tk_ready = tk_sub.add_parser("readiness", help="Describe ticket evidence for the Wellm deployment-readiness profile.")
+    tk_ready.add_argument("--project", required=True)
+    tk_ready.add_argument("--root", default=".")
+    tk_ready.add_argument("--sprint", default="current")
+    tk_ready.add_argument("--confirmations", default=None, help="JSON file with independently confirmed ticket revisions.")
 
     tk_sync = tk_sub.add_parser("sync", help="Sync external ticketing platform into Planfile (dry-run by default).")
     tk_sync.add_argument("provider")
@@ -424,6 +432,13 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.tk_cmd == "next":
             print(json.dumps({"ok": True, "project": canonical, **process_queue(pdir, sprint=args.sprint)}, indent=2, ensure_ascii=False))
+            return 0
+        if args.tk_cmd == "readiness":
+            confirmations = None
+            if args.confirmations:
+                confirmations = json.loads(Path(args.confirmations).read_text(encoding="utf-8"))
+            snapshot = readiness_snapshot(project_scope(canonical), list_tickets(pdir, sprint=args.sprint), confirmations)
+            print(json.dumps(snapshot, indent=2, ensure_ascii=False))
             return 0
         if args.tk_cmd == "sync":
             dry_run = not args.apply
