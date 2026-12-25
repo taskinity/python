@@ -28,6 +28,7 @@ def main(argv: list[str] | None = None) -> int:
             "  oqllm      Plan and orchestrate Planfile tickets via OQLLM\n"
             "  shell      Interactive / pipeable CLI shell\n"
             "  rest       Start loopback REST API + /openapi.json\n"
+            "  agent         Use the limited ticket operations of a cloud agent\n"
             "  mcp           Start MCP JSON-RPC 2.0 stdio server\n"
             "  uri           Invoke Wellman URI process (proc://taskinity/...)\n"
             "  deploy-broker Twinerd/TellMesh SSH & Deploy Broker backed by Lockerless\n\n"

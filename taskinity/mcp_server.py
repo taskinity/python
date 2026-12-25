@@ -183,9 +183,17 @@ TOOLS: list[dict[str, Any]] = [
     },
 ]
 
+RESOURCES: list[dict[str, Any]] = [
+    {"uri": "taskinity://platforms", "name": "Taskinity Platforms", "mimeType": "application/json"},
+    {"uri": "taskinity://workspaces", "name": "Taskinity Workspaces", "mimeType": "application/json"},
+]
+
 
 class TaskinityMCPServer:
     """JSON-RPC 2.0 MCP server with workspace_root confinement and TASKINITY_MCP_ALLOW_MUTATION guard."""
+
+    tools = TOOLS
+    resources = RESOURCES
 
     def __init__(
         self,
@@ -329,28 +337,19 @@ class TaskinityMCPServer:
             return {"jsonrpc": "2.0", "id": req_id, "result": {}}
 
         if method == "tools/list":
-            return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": TOOLS}}
+            return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": self.tools}}
 
         if method == "resources/list":
-            return {
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "result": {
-                    "resources": [
-                        {"uri": "taskinity://platforms", "name": "Taskinity Platforms", "mimeType": "application/json"},
-                        {"uri": "taskinity://workspaces", "name": "Taskinity Workspaces", "mimeType": "application/json"},
-                    ]
-                },
-            }
+            return {"jsonrpc": "2.0", "id": req_id, "result": {"resources": self.resources}}
 
         if method == "resources/read":
             uri = str(params.get("uri") or "")
+            if uri not in {item["uri"] for item in self.resources}:
+                return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": f"Unknown resource: {uri}"}}
             if uri == "taskinity://platforms":
                 content = json.dumps(list_platforms(), ensure_ascii=False)
-            elif uri == "taskinity://workspaces":
-                content = json.dumps(scan_workspace(self.workspace_root), ensure_ascii=False)
             else:
-                return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": f"Unknown resource: {uri}"}}
+                content = json.dumps(scan_workspace(self.workspace_root), ensure_ascii=False)
             return {
                 "jsonrpc": "2.0",
                 "id": req_id,
@@ -388,8 +387,9 @@ def serve_stdio(
     *,
     stdin: TextIO | None = None,
     stdout: TextIO | None = None,
+    server: TaskinityMCPServer | None = None,
 ) -> int:
-    server = TaskinityMCPServer(workspace_root=workspace_root)
+    server = server or TaskinityMCPServer(workspace_root=workspace_root)
     in_stream = stdin or sys.stdin
     out_stream = stdout or sys.stdout
     for line in in_stream:

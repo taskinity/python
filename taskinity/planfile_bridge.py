@@ -144,7 +144,7 @@ def _normalize_ticket(ticket: Any) -> dict[str, Any]:
             "uri_processes": list(((ticket.get("inputs") or {}).get("uri_processes")) or ticket.get("uri_processes") or []),
             "notes": list(((ticket.get("outputs") or {}).get("notes")) or ticket.get("notes") or []),
             "blocked_by": list(ticket.get("blocked_by") or []),
-            "revision": int(ticket.get("revision") or 1),
+            "revision": _plain_revision(ticket.get("revision")),
         }
 
     status_val = ticket.status.value if hasattr(ticket.status, "value") else str(ticket.status)
@@ -171,6 +171,14 @@ def _normalize_ticket(ticket: Any) -> dict[str, Any]:
         "blocked_by": [str(x) for x in (getattr(ticket, "blocked_by", None) or [])],
         "revision": _native_revision(ticket),
     }
+
+
+def _plain_revision(value: Any) -> int | str:
+    """The JSON store and the public gateway count revisions; a native Planfile server sends a time stamp."""
+    try:
+        return int(value or 1)
+    except ValueError:
+        return str(value)
 
 
 def _native_revision(ticket: Any) -> str:
@@ -227,6 +235,24 @@ def get_ticket(project_dir: str | Path, ticket_id: str) -> dict[str, Any] | None
         if str(row.get("id")) == ticket_id:
             return _normalize_ticket(row)
     return None
+
+
+def ticket_receipts(project_dir: str | Path, ticket_id: str) -> dict[str, Any] | None:
+    """Recorded changes of a ticket: who, when and which fields, without the values."""
+    pdir = Path(project_dir)
+    pf = _open_real_planfile(pdir)
+    if pf is not None:
+        ticket = pf.get_ticket(ticket_id)
+        if ticket is None:
+            return None
+        revision, history = _native_revision(ticket), list(ticket.history or [])
+    else:
+        row = next((row for row in _load_json_store(pdir).get("tickets", []) if str(row.get("id")) == ticket_id), None)
+        if row is None:
+            return None
+        revision, history = _plain_revision(row.get("revision")), list(row.get("history") or [])
+    fields = ("timestamp", "actor", "action", "changes", "reason")
+    return {"revision": revision, "receipts": [{key: entry[key] for key in fields if key in entry} for entry in history]}
 
 
 def create_ticket(
@@ -364,6 +390,15 @@ def update_ticket(
             row["revision"] = revision + 1
             row["updated_at"] = _utc_iso()
             row["updated_by"] = actor
+            changed = {"status": status, "priority": priority, "title": title, "execution_state": execution_state, "notes": note}
+            row.setdefault("history", []).append(
+                {
+                    "timestamp": row["updated_at"],
+                    "actor": actor,
+                    "action": "update",
+                    "changes": sorted(key for key, value in changed.items() if value),
+                }
+            )
             _save_json_store(pdir, store)
             return _normalize_ticket(row)
     return None

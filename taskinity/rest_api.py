@@ -42,13 +42,14 @@ from .planfile_bridge import (
     list_tickets,
     process_queue,
     sync_project,
+    ticket_receipts,
     update_ticket,
 )
 from .platforms import list_platforms
 
 MAX_BODY = 1_048_576
 _PROJECT_SUBPATH_RE = re.compile(
-    r"^/api/v1/projects/(.+?)/(tickets(?:/([^/]+))?|sync|processes|oqllm/plan)$"
+    r"^/api/v1/projects/(.+?)/(tickets(?:/([^/]+)(/receipts)?)?|sync|processes|oqllm/plan)$"
 )
 
 
@@ -74,6 +75,9 @@ def build_openapi_spec() -> dict[str, Any]:
             "/api/v1/projects/{domain}/{org}/{project}/tickets/{ticket_id}": {
                 "get": {"summary": "Get single Planfile ticket"},
                 "patch": {"summary": "Update Planfile ticket"},
+            },
+            "/api/v1/projects/{domain}/{org}/{project}/tickets/{ticket_id}/receipts": {
+                "get": {"summary": "Who changed a ticket, when and which fields"}
             },
             "/api/v1/projects/{domain}/{org}/{project}/sync": {"post": {"summary": "Sync external ticketing platform with Planfile (defaults dry_run=true)"}},
             "/api/v1/projects/{domain}/{org}/{project}/processes": {"get": {"summary": "List runnable Planfile queue & waves for OQLLM"}},
@@ -297,6 +301,17 @@ class _Handler(BaseHTTPRequestHandler):
                         dedupe_key=body.get("dedupe_key"),
                     )
                     self._reply(201 if created else 200, {"ok": True, "created": created, "ticket": ticket})
+                    return
+
+                if m.group(4):
+                    if self.command != "GET":
+                        self._reply(404, {"error": "not_found"})
+                        return
+                    receipts = ticket_receipts(pdir, ticket_id)
+                    if receipts is None:
+                        self._reply(404, {"error": "ticket_not_found", "ticket_id": ticket_id})
+                        return
+                    self._reply(200, {"ok": True, "project": canonical, "ticket_id": ticket_id, **receipts})
                     return
 
                 if ticket_id and self.command == "GET":
