@@ -97,14 +97,10 @@ def call_agent_tool(
     unknown = sorted(set(args) - set(schema["properties"]))
     missing = [key for key in schema["required"] if args.get(key) in (None, "")]
     if unknown or missing:
-        raise ValueError(
-            f"{name}: unknown arguments {unknown}, missing arguments {missing}"
-        )
+        raise ValueError(f"{name}: unknown arguments {unknown}, missing arguments {missing}")
     revision = args.pop("expected_revision", None)
     if isinstance(revision, bool) or not isinstance(revision, (int, str, type(None))):
-        raise ValueError(
-            "expected_revision must be the revision returned by get_ticket"
-        )
+        raise ValueError("expected_revision must be the revision returned by get_ticket")
     if not all(isinstance(value, str) for value in args.values()):
         raise ValueError(f"{name}: arguments must be text")
 
@@ -123,22 +119,16 @@ def call_agent_tool(
     if name == "get_ticket":
         ticket = client.get_ticket(project, ticket_id)
         if ticket is None:
-            raise RemoteAPIError(
-                f"Ticket not found: {ticket_id}", status=404, error="ticket_not_found"
-            )
+            raise RemoteAPIError(f"Ticket not found: {ticket_id}", status=404, error="ticket_not_found")
     elif name == "propose_priority":
         if args["priority"] not in PRIORITIES:
             raise ValueError(f"priority must be one of {', '.join(PRIORITIES)}")
-        ticket = client.update_ticket(
-            project, ticket_id, priority=args["priority"], expected_revision=revision
-        )
+        ticket = client.update_ticket(project, ticket_id, priority=args["priority"], expected_revision=revision)
     else:
         question = " ".join(args["question"].split())
         if not question or len(question) > MAX_QUESTION:
             raise ValueError(f"question must have 1 to {MAX_QUESTION} characters")
-        ticket = client.update_ticket(
-            project, ticket_id, note=f"Missing fact: {question}"
-        )
+        ticket = client.update_ticket(project, ticket_id, note=f"Missing fact: {question}")
     return {"ok": True, "ticket": ticket}
 
 
@@ -152,23 +142,17 @@ class AgentMCPServer(TaskinityMCPServer):
         super().__init__()
         self.client_factory = client_factory
 
-    def call_tool(
-        self, name: str, arguments: dict[str, Any] | None = None
-    ) -> dict[str, Any]:
+    def call_tool(self, name: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
         # A new client for each call, so that a new login or a logout is used at once.
         return call_agent_tool(self.client_factory(), name, arguments)
 
 
 def add_agent_parser(sub: Any) -> None:
-    parser = sub.add_parser(
-        "agent", help="Use the limited ticket operations of a cloud agent."
-    )
+    parser = sub.add_parser("agent", help="Use the limited ticket operations of a cloud agent.")
     commands = parser.add_subparsers(dest="agent_cmd", required=True)
     for tool in AGENT_TOOLS:
         schema = tool["inputSchema"]
-        command = commands.add_parser(
-            tool["name"].replace("_", "-"), help=tool["description"]
-        )
+        command = commands.add_parser(tool["name"].replace("_", "-"), help=tool["description"])
         command.add_argument(
             "--api-url",
             default=None,
@@ -194,9 +178,7 @@ def run_agent(args: argparse.Namespace) -> int:
     except (RemoteAPIError, ValueError) as exc:
         error = getattr(exc, "error", None) or "invalid_request"
         print(
-            json.dumps(
-                {"ok": False, "error": error, "detail": str(exc)}, ensure_ascii=False
-            ),
+            json.dumps({"ok": False, "error": error, "detail": str(exc)}, ensure_ascii=False),
             file=sys.stderr,
         )
         return 1

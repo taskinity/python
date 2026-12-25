@@ -37,9 +37,7 @@ def api(request, tmp_path, monkeypatch):
         api.root,
         port=0,
         require_auth=True,
-        token_verifier=lambda token: verify_bearer_token(
-            token, issuer=ISSUER, transport=api.transport
-        ),
+        token_verifier=lambda token: verify_bearer_token(token, issuer=ISSUER, transport=api.transport),
         access_policy=AccessPolicy(api.grants_file),
     ) as httpd:
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
@@ -78,9 +76,7 @@ def refused(name, **arguments):
 def test_two_granted_projects_work_and_a_third_is_refused(api):
     for project in (MINE, OTHER):
         ticket = add(api, project)
-        assert [t["id"] for t in call("list_tickets", project=project)["tickets"]] == [
-            ticket["id"]
-        ]
+        assert [t["id"] for t in call("list_tickets", project=project)["tickets"]] == [ticket["id"]]
         read = call("get_ticket", project=project, ticket_id=ticket["id"])["ticket"]
         assert read["revision"] == ticket["revision"]
     ticket = add(api, THIRD)
@@ -199,9 +195,7 @@ def test_invalid_arguments_never_reach_the_api(name, arguments):
 
     client = TaskinityRemoteClient("http://127.0.0.1:1", token="t", transport=transport)
     with pytest.raises(ValueError):
-        call_agent_tool(
-            client, name, {"project": MINE, "ticket_id": "PLF-1", **arguments}
-        )
+        call_agent_tool(client, name, {"project": MINE, "ticket_id": "PLF-1", **arguments})
 
 
 def test_mcp_and_command_line_give_the_same_answer(api, capsys):
@@ -209,9 +203,7 @@ def test_mcp_and_command_line_give_the_same_answer(api, capsys):
     server = AgentMCPServer(TaskinityRemoteClient)
 
     def mcp(method, **params):
-        return server.handle_request(
-            {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
-        )
+        return server.handle_request({"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
 
     def tool(name, **arguments):
         result = mcp("tools/call", name=name, arguments=arguments)["result"]
@@ -233,16 +225,12 @@ def test_mcp_and_command_line_give_the_same_answer(api, capsys):
         "taskinity_orchestrate_queue",
         "taskinity_vault_doctor",
     ):
-        assert (
-            tool(name, project=MINE, ticket_id=ticket["id"], status="done")[0] is True
-        )
+        assert tool(name, project=MINE, ticket_id=ticket["id"], status="done")[0] is True
 
     where = ["--project", MINE, "--ticket-id", ticket["id"]]
     for name in ("get_ticket", "read_receipt"):
         assert main(["agent", name.replace("_", "-"), *where]) == 0
-        assert (False, json.loads(capsys.readouterr().out)) == tool(
-            name, project=MINE, ticket_id=ticket["id"]
-        )
+        assert (False, json.loads(capsys.readouterr().out)) == tool(name, project=MINE, ticket_id=ticket["id"])
 
     revision = str(ticket["revision"])
     change = [

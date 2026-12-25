@@ -10,8 +10,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from .agent_tools import AgentMCPServer, add_agent_parser, run_agent
 from .access import project_scope
+from .agent_tools import AgentMCPServer, add_agent_parser, run_agent
 from .layout import (
     assert_within_root,
     init_project,
@@ -136,7 +136,9 @@ def build_parser() -> argparse.ArgumentParser:
     res_p.add_argument("target")
     res_p.add_argument("--root", default=".")
 
-    init_p = ws_sub.add_parser("init", help="Initialize an operational (non-Git) or Git [domain]/[org]/[project] with .planfile/.")
+    init_p = ws_sub.add_parser(
+        "init", help="Initialize an operational (non-Git) or Git [domain]/[org]/[project] with .planfile/."
+    )
     init_p.add_argument("target")
     init_p.add_argument("--root", default=".")
     init_p.add_argument("--kind", choices=["operational", "git", "hybrid"], default=None)
@@ -148,13 +150,17 @@ def build_parser() -> argparse.ArgumentParser:
     scan_p = ws_sub.add_parser("scan", help="Scan workspace root for Git & non-Git operational Planfile projects.")
     scan_p.add_argument("--root", default=".")
 
-    mig_p = ws_sub.add_parser("migrate-plan", help="Read-only migration plan from <org>/<project> to [domain]/[org]/[project].")
+    mig_p = ws_sub.add_parser(
+        "migrate-plan", help="Read-only migration plan from <org>/<project> to [domain]/[org]/[project]."
+    )
     mig_p.add_argument("--from-root", required=True)
     mig_p.add_argument("--to-root", required=True)
     mig_p.add_argument("--default-domain", default="ops.taskinity.com")
 
     # tickets
-    tk_p = sub.add_parser("tickets", help="Manage and sync Planfile tickets in [domain]/[org]/[project] (works without .git).")
+    tk_p = sub.add_parser(
+        "tickets", help="Manage and sync Planfile tickets in [domain]/[org]/[project] (works without .git)."
+    )
     tk_sub = tk_p.add_subparsers(dest="tk_cmd", required=True)
 
     tk_list = tk_sub.add_parser("list", help="List Planfile tickets.")
@@ -193,11 +199,15 @@ def build_parser() -> argparse.ArgumentParser:
     tk_next.add_argument("--root", default=".")
     tk_next.add_argument("--sprint", default="current")
 
-    tk_ready = tk_sub.add_parser("readiness", help="Describe ticket evidence for the Wellm deployment-readiness profile.")
+    tk_ready = tk_sub.add_parser(
+        "readiness", help="Describe ticket evidence for the Wellm deployment-readiness profile."
+    )
     tk_ready.add_argument("--project", required=True)
     tk_ready.add_argument("--root", default=".")
     tk_ready.add_argument("--sprint", default="current")
-    tk_ready.add_argument("--confirmations", default=None, help="JSON file with independently confirmed ticket revisions.")
+    tk_ready.add_argument(
+        "--confirmations", default=None, help="JSON file with independently confirmed ticket revisions."
+    )
 
     tk_sync = tk_sub.add_parser("sync", help="Sync external ticketing platform into Planfile (dry-run by default).")
     tk_sync.add_argument("provider")
@@ -207,7 +217,9 @@ def build_parser() -> argparse.ArgumentParser:
     tk_sync.add_argument("--project-ref", default="")
     tk_sync.add_argument("--origin", default=None)
     tk_sync.add_argument("--use-lockerless", action="store_true")
-    tk_sync.add_argument("--apply", action="store_true", help="Write synced tickets to Planfile / remote (default: dry-run).")
+    tk_sync.add_argument(
+        "--apply", action="store_true", help="Write synced tickets to Planfile / remote (default: dry-run)."
+    )
 
     # planfile wrapper
     pf_p = sub.add_parser("planfile", help="Run `planfile` CLI with short-lived Lockerless credential leases.")
@@ -256,7 +268,9 @@ def build_parser() -> argparse.ArgumentParser:
     # mcp
     mcp_p = sub.add_parser("mcp", help="Start Taskinity MCP JSON-RPC 2.0 server over stdio.")
     mcp_p.add_argument("--root", default=None)
-    mcp_p.add_argument("--agent", action="store_true", help="Offer only the cloud agent operations, through the REST API.")
+    mcp_p.add_argument(
+        "--agent", action="store_true", help="Offer only the cloud agent operations, through the REST API."
+    )
     mcp_p.add_argument("--api-url", default=None, help="API address for --agent.")
 
     # uri
@@ -270,7 +284,9 @@ def build_parser() -> argparse.ArgumentParser:
     add_remote_parser(sub)
     add_agent_parser(sub)
 
-    broker_p = sub.add_parser("deploy-broker", help="Start Twinerd/TellMesh SSH & Deploy Broker backed by Lockerless SSH CA.")
+    broker_p = sub.add_parser(
+        "deploy-broker", help="Start Twinerd/TellMesh SSH & Deploy Broker backed by Lockerless SSH CA."
+    )
     broker_p.add_argument("--host", default="127.0.0.1")
     broker_p.add_argument("--port", type=int, default=9443)
     broker_p.add_argument("--scope", default=DEFAULT_SCOPE)
@@ -328,16 +344,27 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 client = PersonAuthDeviceClient(issuer=stored.get("issuer"), client_id=stored.get("client_id"))
                 info = client.userinfo(str(stored["access_token"]))
-                print(json.dumps({"ok": True, "authenticated": True, "email": info.get("email"), "sub": info.get("sub")}, ensure_ascii=False))
+                print(
+                    json.dumps(
+                        {"ok": True, "authenticated": True, "email": info.get("email"), "sub": info.get("sub")},
+                        ensure_ascii=False,
+                    )
+                )
                 return 0
             except PersonAuthError as exc:
-                print(json.dumps({"ok": False, "authenticated": False, "error": exc.error or str(exc)}, ensure_ascii=False))
+                print(
+                    json.dumps(
+                        {"ok": False, "authenticated": False, "error": exc.error or str(exc)}, ensure_ascii=False
+                    )
+                )
                 return 1
         if args.auth_cmd == "logout":
             stored = load_token()
             if stored and stored.get("access_token"):
                 try:
-                    PersonAuthDeviceClient(issuer=stored.get("issuer"), client_id=stored.get("client_id")).revoke(str(stored["access_token"]))
+                    PersonAuthDeviceClient(issuer=stored.get("issuer"), client_id=stored.get("client_id")).revoke(
+                        str(stored["access_token"])
+                    )
                 except PersonAuthError:
                     pass
             removed = clear_token()
@@ -392,7 +419,13 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.ws_cmd == "scan":
             items = scan_workspace(args.root)
-            print(json.dumps({"ok": True, "root": str(args.root), "count": len(items), "workspaces": items}, indent=2, ensure_ascii=False))
+            print(
+                json.dumps(
+                    {"ok": True, "root": str(args.root), "count": len(items), "workspaces": items},
+                    indent=2,
+                    ensure_ascii=False,
+                )
+            )
             return 0
         if args.ws_cmd == "migrate-plan":
             plan = plan_migrate_legacy(args.from_root, args.to_root, default_domain=args.default_domain)
@@ -403,12 +436,20 @@ def main(argv: list[str] | None = None) -> int:
         canonical, pdir = _resolve_project_dir(args.root, args.project)
         if args.tk_cmd == "list":
             items = list_tickets(pdir, sprint=args.sprint, status=args.status, label=args.label)
-            print(json.dumps({"ok": True, "project": canonical, "count": len(items), "tickets": items}, indent=2, ensure_ascii=False))
+            print(
+                json.dumps(
+                    {"ok": True, "project": canonical, "count": len(items), "tickets": items},
+                    indent=2,
+                    ensure_ascii=False,
+                )
+            )
             return 0
         if args.tk_cmd == "show":
             ticket = get_ticket(pdir, args.ticket_id)
             if ticket is None:
-                print(json.dumps({"ok": False, "error": "ticket_not_found", "ticket_id": args.ticket_id}), file=sys.stderr)
+                print(
+                    json.dumps({"ok": False, "error": "ticket_not_found", "ticket_id": args.ticket_id}), file=sys.stderr
+                )
                 return 1
             print(json.dumps({"ok": True, "project": canonical, "ticket": ticket}, indent=2, ensure_ascii=False))
             return 0
@@ -422,7 +463,13 @@ def main(argv: list[str] | None = None) -> int:
                 labels=_parse_csv(args.labels),
                 dedupe_key=args.dedupe_key,
             )
-            print(json.dumps({"ok": True, "project": canonical, "created": created, "ticket": ticket}, indent=2, ensure_ascii=False))
+            print(
+                json.dumps(
+                    {"ok": True, "project": canonical, "created": created, "ticket": ticket},
+                    indent=2,
+                    ensure_ascii=False,
+                )
+            )
             return 0
         if args.tk_cmd == "update":
             updated = update_ticket(
@@ -434,18 +481,28 @@ def main(argv: list[str] | None = None) -> int:
                 note=args.note,
             )
             if updated is None:
-                print(json.dumps({"ok": False, "error": "ticket_not_found", "ticket_id": args.ticket_id}), file=sys.stderr)
+                print(
+                    json.dumps({"ok": False, "error": "ticket_not_found", "ticket_id": args.ticket_id}), file=sys.stderr
+                )
                 return 1
             print(json.dumps({"ok": True, "project": canonical, "ticket": updated}, indent=2, ensure_ascii=False))
             return 0
         if args.tk_cmd == "next":
-            print(json.dumps({"ok": True, "project": canonical, **process_queue(pdir, sprint=args.sprint)}, indent=2, ensure_ascii=False))
+            print(
+                json.dumps(
+                    {"ok": True, "project": canonical, **process_queue(pdir, sprint=args.sprint)},
+                    indent=2,
+                    ensure_ascii=False,
+                )
+            )
             return 0
         if args.tk_cmd == "readiness":
             confirmations = None
             if args.confirmations:
                 confirmations = json.loads(Path(args.confirmations).read_text(encoding="utf-8"))
-            snapshot = readiness_snapshot(project_scope(canonical), list_tickets(pdir, sprint=args.sprint), confirmations)
+            snapshot = readiness_snapshot(
+                project_scope(canonical), list_tickets(pdir, sprint=args.sprint), confirmations
+            )
             print(json.dumps(snapshot, indent=2, ensure_ascii=False))
             return 0
         if args.tk_cmd == "sync":
@@ -508,7 +565,13 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.oq_cmd == "run-queue":
             _, pdir = _resolve_project_dir(args.root, args.project)
-            print(json.dumps(orchestrate_queue(pdir, client, dry_run=not args.apply, limit=args.limit), indent=2, ensure_ascii=False))
+            print(
+                json.dumps(
+                    orchestrate_queue(pdir, client, dry_run=not args.apply, limit=args.limit),
+                    indent=2,
+                    ensure_ascii=False,
+                )
+            )
             return 0
 
     if args.group == "shell":

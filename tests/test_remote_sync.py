@@ -35,7 +35,9 @@ def local(request, tmp_path, monkeypatch):
         pytest.importorskip("planfile")
         (path / ".git").mkdir()
         original = store._open_real_planfile
-        monkeypatch.setattr(store, "_open_real_planfile", lambda p: original(p) if p.resolve() == path.resolve() else None)
+        monkeypatch.setattr(
+            store, "_open_real_planfile", lambda p: original(p) if p.resolve() == path.resolve() else None
+        )
         if store._open_real_planfile(path) is None:
             pytest.skip("planfile cannot open a project here")
     else:
@@ -265,7 +267,11 @@ def test_production_paths_and_read_only_gateway():
 
 @pytest.mark.parametrize(
     ("status", "payload", "text"),
-    [(401, {"error": "unauthorized"}, "taskinity auth login"), (404, {"error": "workspace_not_configured"}, "workspace"), (200, b"<html>", "JSON")],
+    [
+        (401, {"error": "unauthorized"}, "taskinity auth login"),
+        (404, {"error": "workspace_not_configured"}, "workspace"),
+        (200, b"<html>", "JSON"),
+    ],
 )
 def test_errors_are_readable(status, payload, text):
     with pytest.raises(RemoteAPIError, match=text):

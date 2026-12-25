@@ -81,7 +81,9 @@ def validate_broker_config(
     clean_derived = str(derived_ref or "").strip()
     clean_ca = str(ca_entry or "").strip()
     if not clean_derived or not clean_ca:
-        raise BrokerError("invalid_credential_refs", "Both derived_credential_ref and ca_entry are required.", status=400)
+        raise BrokerError(
+            "invalid_credential_refs", "Both derived_credential_ref and ca_entry are required.", status=400
+        )
     if clean_derived == clean_ca:
         raise BrokerError(
             "scope_derived_violation",
@@ -120,7 +122,9 @@ def validate_action(action: str) -> str:
 def validate_public_key(public_key: str) -> str:
     clean = str(public_key or "").strip()
     if "\n" in clean or "\r" in clean or not PUBKEY_RE.fullmatch(clean):
-        raise BrokerError("invalid_public_key", "Expected a single-line SSH public key (ssh-ed25519, ecdsa, or rsa).", status=400)
+        raise BrokerError(
+            "invalid_public_key", "Expected a single-line SSH public key (ssh-ed25519, ecdsa, or rsa).", status=400
+        )
     return clean
 
 
@@ -143,7 +147,9 @@ def decode_ca_material(secret_value: str) -> bytes:
     except (ValueError, binascii.Error) as exc:
         raise BrokerError("invalid_ca_encoding", f"CA key is neither PEM nor valid base64: {exc}", status=502) from None
     if b"-----BEGIN" not in decoded:
-        raise BrokerError("invalid_ca_material", "Decoded CA secret does not contain an SSH private key header.", status=502)
+        raise BrokerError(
+            "invalid_ca_material", "Decoded CA secret does not contain an SSH private key header.", status=502
+        )
     return decoded
 
 

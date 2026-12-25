@@ -59,26 +59,46 @@ class Pilot:
             port = probe.getsockname()[1]
         self.issuer = f"http://127.0.0.1:{port}"
         (work / "data").mkdir()
-        config = {"issuer": self.issuer, "data_dir": str(work / "data"), "clients": {
-            CLIENT: {"name": "Taskinity agent", "redirect_uris": [], "scopes": ["openid"], "device_token_ttl": TOKEN_SECONDS},
-            "lockerless-cli": {"name": "lockerless CLI", "redirect_uris": [], "scopes": ["openid", "email"]}}}
+        config = {
+            "issuer": self.issuer,
+            "data_dir": str(work / "data"),
+            "clients": {
+                CLIENT: {
+                    "name": "Taskinity agent",
+                    "redirect_uris": [],
+                    "scopes": ["openid"],
+                    "device_token_ttl": TOKEN_SECONDS,
+                },
+                "lockerless-cli": {"name": "lockerless CLI", "redirect_uris": [], "scopes": ["openid", "email"]},
+            },
+        }
         (work / "config.json").write_text(json.dumps(config), encoding="utf-8")
         (work / "config.php").write_text("<?php return json_decode(file_get_contents(__DIR__ . '/config.json'), true);")
         env = {**os.environ, "PERSONAUTH_CONFIG": str(work / "config.php"), "PILOT_PORTAL": str(portal)}
-        made = subprocess.run(["php", "-r", SESSIONS], env=env, capture_output=True, text=True, check=True).stdout.split()
+        made = subprocess.run(
+            ["php", "-r", SESSIONS], env=env, capture_output=True, text=True, check=True
+        ).stdout.split()
         self.owner, self.owner_session, _, self.other_session = made
         self.log = work / "portal.log"
         with self.log.open("w") as log:
             self.php = subprocess.Popen(
-                ["php", "-S", f"127.0.0.1:{port}", str(portal / "app/public/index.php")], env=env, stdout=log, stderr=log)
+                ["php", "-S", f"127.0.0.1:{port}", str(portal / "app/public/index.php")],
+                env=env,
+                stdout=log,
+                stderr=log,
+            )
 
     def check(self, name: str, passed: bool) -> None:
         self.results.append(passed)
         print("ok  " if passed else "FAIL", name)
 
     def portal(self, session: str, body: dict) -> tuple[int, dict]:
-        return call("POST", self.issuer + "/device", body,
-                    {"X-Requested-With": "personauth", "Cookie": f"personauth_session={session}"})
+        return call(
+            "POST",
+            self.issuer + "/device",
+            body,
+            {"X-Requested-With": "personauth", "Cookie": f"personauth_session={session}"},
+        )
 
     def sign_in(self, session: str, *, approve: bool = True, client: str = CLIENT) -> dict:
         """`taskinity auth login`, while a person decides between its first and second question to the portal."""
@@ -97,7 +117,9 @@ class Pilot:
         personauth.PersonAuthDeviceClient.poll_token = lambda self, code, **kw: real(self, code, sleep_fn=wait, **kw)
         try:
             with contextlib.redirect_stdout(printed):
-                platform_cli.main(["auth", "login", "--issuer", self.issuer, "--client-id", client, "--scope", "openid email"])
+                platform_cli.main(
+                    ["auth", "login", "--issuer", self.issuer, "--client-id", client, "--scope", "openid email"]
+                )
             seen["token"] = (personauth.load_token() or {}).get("access_token", "")
         except personauth.PersonAuthError as error:
             seen["error"] = error.error
@@ -115,11 +137,30 @@ class Pilot:
             (self.work / "projects" / project).mkdir(parents=True)
             planfile_bridge.create_ticket(self.work / "projects" / project, title="Pilot")
         grants = self.work / "grants.json"
-        grants.write_text(json.dumps({"schema": "taskinity.access-grants/v1", "issuer": self.issuer, "audiences": [CLIENT],
-            "grants": [{"iss": self.issuer, "sub": self.owner, "scope": f"scope://{GRANTED}", "operations": ["tickets.read"]}]}))
+        grants.write_text(
+            json.dumps(
+                {
+                    "schema": "taskinity.access-grants/v1",
+                    "issuer": self.issuer,
+                    "audiences": [CLIENT],
+                    "grants": [
+                        {
+                            "iss": self.issuer,
+                            "sub": self.owner,
+                            "scope": f"scope://{GRANTED}",
+                            "operations": ["tickets.read"],
+                        }
+                    ],
+                }
+            )
+        )
         server = TaskinityRestServer(
-            self.work / "projects", port=0, require_auth=True, access_policy=AccessPolicy(grants),
-            token_verifier=lambda token: personauth.verify_bearer_token(token, issuer=self.issuer))
+            self.work / "projects",
+            port=0,
+            require_auth=True,
+            access_policy=AccessPolicy(grants),
+            token_verifier=lambda token: personauth.verify_bearer_token(token, issuer=self.issuer),
+        )
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             self.scenario(f"http://127.0.0.1:{server.server_port}/api/v1/projects/")
@@ -130,7 +171,9 @@ class Pilot:
 
     def scenario(self, api: str) -> None:
         def ask(token: str, project: str = GRANTED, method: str = "GET", ticket: str = "", body: dict | None = None):
-            return call(method, f"{api}{project}/tickets{ticket}", body, {"Authorization": f"Bearer {token}"} if token else {})
+            return call(
+                method, f"{api}{project}/tickets{ticket}", body, {"Authorization": f"Bearer {token}"} if token else {}
+            )
 
         # This token gets old while the other checks run.
         aging = self.sign_in(self.other_session)["token"]
@@ -144,22 +187,35 @@ class Pilot:
         self.check("the CLI prints no token", token not in first["printed"])
         self.check("the token file is private", stat.S_IMODE(personauth.token_store_path().stat().st_mode) == 0o600)
         who = personauth.verify_bearer_token(token, issuer=self.issuer)
-        self.check("issuer, client and subject are exact",
-                   (who["iss"], who["aud"], who["client_id"], who["sub"]) == (self.issuer, CLIENT, CLIENT, self.owner))
-        self.check("the token is short and has no wider scope", who["exp"] - time.time() <= TOKEN_SECONDS and who["scope"] == "openid")
+        self.check(
+            "issuer, client and subject are exact",
+            (who["iss"], who["aud"], who["client_id"], who["sub"]) == (self.issuer, CLIENT, CLIENT, self.owner),
+        )
+        self.check(
+            "the token is short and has no wider scope",
+            who["exp"] - time.time() <= TOKEN_SECONDS and who["scope"] == "openid",
+        )
         status, listed = ask(token)
         self.check("the granted project can be read", status == 200 and len(listed["tickets"]) == 1)
         self.check("another project is refused", ask(token, OTHER)[0] == 403)
         ticket = "/" + listed["tickets"][0]["id"]
         for body in ({"priority": "high"}, {"note": "x"}, {"status": "done"}):
-            self.check(f"changing {next(iter(body))} is refused", ask(token, method="PATCH", ticket=ticket, body=body)[0] == 403)
+            self.check(
+                f"changing {next(iter(body))} is refused",
+                ask(token, method="PATCH", ticket=ticket, body=body)[0] == 403,
+            )
         self.check("creating a ticket is refused", ask(token, method="POST", body={"title": "x"})[0] == 403)
         self.check("a request without a token is refused", ask("")[0] == 401)
         with contextlib.redirect_stdout(io.StringIO()):
             platform_cli.main(["auth", "logout"])
         self.check("a revoked token is refused", ask(token)[0] == 401)
-        self.check("the owner can refuse", self.sign_in(self.owner_session, approve=False).get("error") == "access_denied")
-        self.check("a token of another client is refused", ask(self.sign_in(self.owner_session, client="lockerless-cli")["token"])[0] == 401)
+        self.check(
+            "the owner can refuse", self.sign_in(self.owner_session, approve=False).get("error") == "access_denied"
+        )
+        self.check(
+            "a token of another client is refused",
+            ask(self.sign_in(self.owner_session, client="lockerless-cli")["token"])[0] == 401,
+        )
         time.sleep(max(0.0, aging_ends - time.monotonic()))
         self.check("an expired token is refused", ask(aging)[0] == 401)
         self.check("the portal log holds no token", not any(item in self.log.read_text() for item in (token, aging)))

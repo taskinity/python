@@ -147,7 +147,6 @@ class Access:
         if not self.allows(operation, scope):
             raise _forbidden(f"No active grant for {operation}" + (f" on {scope}" if scope else ""))
 
-
     def scope_of(self, target: str) -> str | None:
         """Scope of a project for ``allows`` and ``require``. The local operator needs none."""
         if self.unrestricted:
@@ -215,7 +214,7 @@ class AccessPolicy:
                 if grant.issuer == issuer
                 and grant.subject == subject
                 and (grant.expires_at is None or grant.expires_at > now)
-            )
+            ),
         )
 
 

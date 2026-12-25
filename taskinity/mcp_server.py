@@ -45,7 +45,9 @@ TOOLS: list[dict[str, Any]] = [
         "description": "List all 18 Git & operational ticketing platforms supported by Taskinity.",
         "inputSchema": {
             "type": "object",
-            "properties": {"category": {"type": "string", "enum": ["all", "git", "operational", "service_desk", "generic"]}},
+            "properties": {
+                "category": {"type": "string", "enum": ["all", "git", "operational", "service_desk", "generic"]}
+            },
         },
     },
     {
@@ -268,7 +270,11 @@ class TaskinityMCPServer:
             return {"ok": True, "project": canonical, "ticket": ticket}
 
         if name == "taskinity_process_queue":
-            return {"ok": True, "project": canonical, **process_queue(pdir, sprint=str(args.get("sprint") or "current"))}
+            return {
+                "ok": True,
+                "project": canonical,
+                **process_queue(pdir, sprint=str(args.get("sprint") or "current")),
+            }
 
         if name == "taskinity_oqllm_plan_ticket":
             return plan_ticket_process(pdir, str(args.get("ticket_id") or ""), self.oqllm_client)
@@ -345,7 +351,11 @@ class TaskinityMCPServer:
         if method == "resources/read":
             uri = str(params.get("uri") or "")
             if uri not in {item["uri"] for item in self.resources}:
-                return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": f"Unknown resource: {uri}"}}
+                return {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "error": {"code": -32602, "message": f"Unknown resource: {uri}"},
+                }
             if uri == "taskinity://platforms":
                 content = json.dumps(list_platforms(), ensure_ascii=False)
             else:
@@ -374,7 +384,9 @@ class TaskinityMCPServer:
                     "jsonrpc": "2.0",
                     "id": req_id,
                     "result": {
-                        "content": [{"type": "text", "text": json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False)}],
+                        "content": [
+                            {"type": "text", "text": json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False)}
+                        ],
                         "isError": True,
                     },
                 }
@@ -399,7 +411,9 @@ def serve_stdio(
         try:
             req = json.loads(raw)
         except ValueError as exc:
-            out_stream.write(json.dumps({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": str(exc)}}) + "\n")
+            out_stream.write(
+                json.dumps({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": str(exc)}}) + "\n"
+            )
             out_stream.flush()
             continue
         resp = server.handle_request(req)

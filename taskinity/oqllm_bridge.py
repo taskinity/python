@@ -95,7 +95,11 @@ class OQLLMClient:
         except ValueError:
             raise OQLLMError(f"{method} {path}: non-JSON response (HTTP {status})", status=status) from None
         if status >= 400:
-            msg = decoded.get("error") or decoded.get("message") or f"HTTP {status}" if isinstance(decoded, dict) else f"HTTP {status}"
+            msg = (
+                decoded.get("error") or decoded.get("message") or f"HTTP {status}"
+                if isinstance(decoded, dict)
+                else f"HTTP {status}"
+            )
             raise OQLLMError(str(msg), status=status)
         if not isinstance(decoded, dict):
             raise OQLLMError(f"{method} {path}: unexpected JSON payload", status=502)
@@ -198,7 +202,11 @@ def orchestrate_queue(
         plan = plan_ticket_process(pdir, ticket["id"], client)
         recorded = False
         if not dry_run:
-            suggested = plan["proposal"].get("uri") or plan["proposal"].get("procedure") or json.dumps(plan["proposal"], ensure_ascii=False)
+            suggested = (
+                plan["proposal"].get("uri")
+                or plan["proposal"].get("procedure")
+                or json.dumps(plan["proposal"], ensure_ascii=False)
+            )
             update_ticket(
                 pdir,
                 ticket["id"],

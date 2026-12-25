@@ -184,7 +184,11 @@ def invoke_uri(
             query = str(data.get("query") or "")
             channel = str(data.get("channel") or "nl")
             res = oqllm.route(query, channel=channel, trace_id=tid)
-        elif uri in {"proc://taskinity/tickets/list", "proc://taskinity/processes/queue", "proc://taskinity/oqllm/plan"}:
+        elif uri in {
+            "proc://taskinity/tickets/list",
+            "proc://taskinity/processes/queue",
+            "proc://taskinity/oqllm/plan",
+        }:
             coord = parse_coordinate(str(data.get("project") or ""))
             pdir = workspace_path(root, coord)
             assert_within_root(root, pdir)

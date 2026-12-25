@@ -3,14 +3,18 @@
 Moduł do integracji Taskinity z API.
 Umożliwia udostępnianie przepływów jako endpointów API.
 """
+
 import json
 from typing import Any, Dict, List, Optional
 
 try:
-    from fastapi import Body, Depends, FastAPI, HTTPException, Path as PathParam, Query
+    from fastapi import Body, Depends, FastAPI, HTTPException
+    from fastapi import Path as PathParam
+    from fastapi import Query
     from fastapi.middleware.cors import CORSMiddleware
     from fastapi.responses import JSONResponse
     from pydantic import BaseModel, Field
+
     FASTAPI_AVAILABLE = True
 except ImportError:
     FASTAPI_AVAILABLE = False
@@ -21,6 +25,7 @@ except ImportError:
     class Field:
         def __init__(self, *args, **kwargs):
             pass
+
 
 from taskinity.api_config import (  # noqa: E402, F401
     API_CONFIG_FILE,
@@ -38,13 +43,16 @@ from taskinity.api_config import (  # noqa: E402, F401
 )
 
 if FASTAPI_AVAILABLE:
+
     class FlowInput(BaseModel):
         """Model danych wejściowych dla przepływu."""
+
         flow_id: Optional[str] = Field(None, description="Identyfikator przepływu")
         inputs: Dict[str, Any] = Field(default_factory=dict, description="Dane wejściowe dla przepływu")
 
     class FlowOutput(BaseModel):
         """Model danych wyjściowych dla przepływu."""
+
         flow_id: str = Field(..., description="Identyfikator przepływu")
         status: str = Field(..., description="Status wykonania przepływu")
         result: Dict[str, Any] = Field(..., description="Wynik wykonania przepływu")
@@ -53,6 +61,7 @@ if FASTAPI_AVAILABLE:
 
     class FlowDefinition(BaseModel):
         """Model definicji przepływu."""
+
         flow_id: str = Field(..., description="Identyfikator przepływu")
         name: str = Field(..., description="Nazwa przepływu")
         description: Optional[str] = Field(None, description="Opis przepływu")
@@ -61,6 +70,7 @@ if FASTAPI_AVAILABLE:
 
     class APIConfig(BaseModel):
         """Model konfiguracji API."""
+
         host: str = Field("0.0.0.0", description="Host API")
         port: int = Field(8000, description="Port API")
         debug: bool = Field(False, description="Tryb debugowania")
@@ -207,7 +217,11 @@ if __name__ == "__main__":
         print(f"Udostępniono przepływ: {fid}" if expose_flow(fid) else f"Nie udało się udostępnić przepływu: {fid}")
     elif command == "unexpose" and len(sys.argv) >= 3:
         fid = sys.argv[2]
-        print(f"Usunięto udostępnienie przepływu: {fid}" if unexpose_flow(fid) else f"Nie znaleziono udostępnienia przepływu: {fid}")
+        print(
+            f"Usunięto udostępnienie przepływu: {fid}"
+            if unexpose_flow(fid)
+            else f"Nie znaleziono udostępnienia przepływu: {fid}"
+        )
     elif command == "list":
         flows = list_exposed_flows()
         print(f"Udostępnione przepływy ({len(flows)}):")

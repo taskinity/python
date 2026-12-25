@@ -306,7 +306,11 @@ def scan_workspace(root: str | Path) -> list[dict[str, Any]]:
                 {
                     "path": str(cur_path),
                     "relative_path": "/".join(rel_parts),
-                    "canonical_path": "/".join(rel_parts) if layout == "domain-org-project" else str(meta.get("coordinate") or "/".join(rel_parts)),
+                    "canonical_path": (
+                        "/".join(rel_parts)
+                        if layout == "domain-org-project"
+                        else str(meta.get("coordinate") or "/".join(rel_parts))
+                    ),
                     "layout": layout,
                     "domain": domain,
                     "org": org,
@@ -314,7 +318,14 @@ def scan_workspace(root: str | Path) -> list[dict[str, Any]]:
                     "project_kind": kind,
                     "has_git": has_git,
                     "has_planfile": has_planfile,
-                    "provider": str(meta.get("provider") or (parse_coordinate("/".join(rel_parts)).detected_provider if layout == "domain-org-project" else ("git" if has_git else "operational"))),
+                    "provider": str(
+                        meta.get("provider")
+                        or (
+                            parse_coordinate("/".join(rel_parts)).detected_provider
+                            if layout == "domain-org-project"
+                            else ("git" if has_git else "operational")
+                        )
+                    ),
                     "origin": origin,
                     "branch": branch,
                     "ticket_count": len(tickets),
@@ -326,9 +337,7 @@ def scan_workspace(root: str | Path) -> list[dict[str, Any]]:
             continue
 
         dirs[:] = sorted(
-            d
-            for d in dirs
-            if d not in _SKIP_SCAN_DIRS and not d.startswith(".") and not (cur_path / d).is_symlink()
+            d for d in dirs if d not in _SKIP_SCAN_DIRS and not d.startswith(".") and not (cur_path / d).is_symlink()
         )
 
     return sorted(discovered, key=lambda item: item["relative_path"])

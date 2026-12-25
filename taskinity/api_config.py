@@ -2,6 +2,7 @@
 """
 Konfiguracja, rejestracja i wywołania przepływów dla API Taskinity.
 """
+
 import json
 import logging
 import os
