@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlsplit
 
+from . import __version__
 from .access import (
     LOCAL_OPERATOR,
     OQLLM_PLAN,
@@ -58,7 +59,7 @@ def build_openapi_spec() -> dict[str, Any]:
         "openapi": "3.1.0",
         "info": {
             "title": "Taskinity Platform REST API",
-            "version": "0.3.0",
+            "version": __version__,
             "description": "Universal ticketing, [domain]/[org]/[project] workspaces, Planfile (Non-Git & Git) and OQLLM orchestration.",
         },
         "paths": {

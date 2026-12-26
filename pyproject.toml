@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "taskinity"
-version = "0.3.0"
+version = "0.4.0"
 description = "Universal Ticketing, Planfile (Non-Git & Git), PersonAuth, OQLLM & Task Flow Orchestration"
 authors = ["Tom Sapletta <info@taskinity.com>"]
 license = "Apache-2.0"
