@@ -264,3 +264,139 @@ def test_without_required_auth_the_local_operator_keeps_full_access(tmp_path, mo
         with urlopen(Request(url, data=b'{"title": "New", "priority": "high"}', method="POST"), timeout=10) as response:
             assert json.loads(response.read())["ticket"]["executor_kind"] == "llm"
         httpd.shutdown()
+
+
+def _dual_grant(api, **extra):
+    api.write(
+        [
+            {"iss": ISSUER, "sub": "u1", "scope": f"scope://{MINE}", "operations": sorted(OPERATIONS), **extra},
+            {"iss": ISSUER, "sub": "u1", "scope": f"scope://{OTHER}", "operations": sorted(OPERATIONS), **extra},
+        ]
+    )
+
+
+@pytest.mark.parametrize(
+    "resource",
+    [
+        f"https://api.taskinity.com/v1/projects/{MINE}",
+        f"https://api.taskinity.com/v1/projects/{MINE}/tickets",
+        f"https://api.taskinity.com/api/v1/projects/{MINE}",
+        f"https://api.taskinity.com/api/v1/projects/{MINE}/processes",
+    ],
+)
+def test_resource_claim_isolates_dual_membership(api, resource):
+    _dual_grant(api)
+    api.claims["resource"] = resource
+    assert api.tickets(project=MINE)[0] == 200
+    assert api.tickets(project=OTHER)[0] == 403
+    listed = api.call("GET", "/api/v1/workspaces")[1]
+    assert [item["canonical_path"] for item in listed["workspaces"]] == [MINE]
+
+
+@pytest.mark.parametrize(
+    "resource",
+    [
+        "https://api.taskinity.com",
+        "https://api.taskinity.com/v1",
+        "https://api.taskinity.com/api/v1",
+        None,
+    ],
+)
+def test_api_root_or_null_resource_keeps_multi_project_grants(api, resource):
+    _dual_grant(api)
+    api.claims["resource"] = resource
+    assert api.tickets(project=MINE)[0] == 200
+    assert api.tickets(project=OTHER)[0] == 200
+
+
+@pytest.mark.parametrize(
+    "resource",
+    [
+        "",
+        "   ",
+        123,
+        [f"https://api.taskinity.com/v1/projects/{MINE}"],
+        f"ftp://api.taskinity.com/v1/projects/{MINE}",
+        f"https://user:pass@api.taskinity.com/v1/projects/{MINE}",
+        f"https://api.taskinity.com/v1/projects/{MINE}?x=1",
+        f"https://api.taskinity.com/v1/projects/{MINE}#frag",
+        "https://api.taskinity.com/v1/projects/github.com/acme/../mine",
+        "https://api.taskinity.com/v1/other/path",
+    ],
+)
+def test_invalid_resource_claim_fails_closed(api, resource):
+    _dual_grant(api)
+    api.claims["resource"] = resource
+    assert api.tickets(project=MINE)[0] == 403
+    assert api.tickets(project=OTHER)[0] == 403
+
+
+def test_resource_origin_check_when_base_url_configured(tmp_path):
+    grants = tmp_path / "grants.json"
+    grants.write_text(
+        json.dumps(
+            {
+                "schema": "taskinity.access-grants/v1",
+                "audiences": ["taskinity"],
+                "grants": [{"iss": ISSUER, "sub": "u1", "scope": f"scope://{MINE}", "operations": ["tickets.read"]}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    policy = AccessPolicy(grants, base_url="https://api.taskinity.com")
+    claims = {
+        "iss": ISSUER,
+        "sub": "u1",
+        "aud": "taskinity",
+        "client_id": "taskinity",
+        "exp": time.time() + 60,
+        "resource": f"https://api.taskinity.com/v1/projects/{MINE}",
+    }
+    assert policy.authorize(claims).allows("tickets.read", f"scope://{MINE}")
+    with pytest.raises(PersonAuthError) as exc_info:
+        policy.authorize({**claims, "resource": f"https://evil.example/v1/projects/{MINE}"})
+    assert exc_info.value.status == 403
+
+
+def test_authorization_details_restricts_project_and_actions_without_widening(api):
+    _dual_grant(api)
+    api.claims["authorization_details"] = [
+        {
+            "type": "taskinity_project",
+            "locations": [f"https://api.taskinity.com/v1/projects/{MINE}"],
+            "actions": ["read"],
+        }
+    ]
+    assert api.tickets(project=MINE)[0] == 200
+    assert api.tickets("POST", {"title": "Blocked"}, project=MINE)[0] == 403
+    assert api.tickets(project=OTHER)[0] == 403
+
+    # Full operation names work, and project field works.
+    api.claims["authorization_details"] = [{"project": MINE, "actions": ["tickets.read"]}]
+    assert api.tickets(project=MINE)[0] == 200
+    assert api.tickets("POST", {"title": "Blocked"}, project=MINE)[0] == 403
+
+    # RAR can never widen a read-only grant into write access.
+    api.grant("tickets.read", scope=MINE)
+    api.claims["authorization_details"] = [{"project": MINE, "actions": ["write"]}]
+    assert api.tickets(project=MINE)[0] == 200
+    assert api.tickets("POST", {"title": "Blocked"}, project=MINE)[0] == 403
+
+    # Empty or non-list authorization_details fails closed.
+    for bad in ([], {}, "read"):
+        api.claims["authorization_details"] = bad
+        assert api.tickets(project=MINE)[0] == 403
+
+
+def test_grant_tenant_binding(api):
+    _dual_grant(api, tenant="acme")
+    assert api.tickets(project=MINE)[0] == 403
+    api.claims["tenant"] = "other-org"
+    assert api.tickets(project=MINE)[0] == 403
+    api.claims["tenant"] = "acme"
+    api.claims["resource"] = f"https://api.taskinity.com/v1/projects/{MINE}"
+    api.claims["authorization_details"] = [
+        {"locations": [f"https://api.taskinity.com/v1/projects/{MINE}"], "actions": ["read"]}
+    ]
+    assert api.tickets(project=MINE)[0] == 200
+    assert api.tickets(project=OTHER)[0] == 403

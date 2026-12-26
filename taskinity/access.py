@@ -11,11 +11,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Mapping
+from urllib.parse import urlsplit
 
 from ._vendor.wellmanifest_scope import ScopeError, parse_project_path, parse_scope
 from .layout import parse_coordinate
@@ -47,6 +49,15 @@ OPERATIONS = frozenset(
         OQLLM_ROUTE,
     }
 )
+
+_CONTROL_OR_QUERY_RE = re.compile(r"[\x00-\x1f\x7f?#]")
+_SHORTHAND_ACTIONS: dict[str, frozenset[str]] = {
+    "read": frozenset({TICKETS_READ}),
+    "propose": frozenset({TICKETS_READ, TICKETS_PROPOSE}),
+    "prioritize": frozenset({TICKETS_READ, TICKETS_PRIORITY}),
+    "evidence": frozenset({TICKETS_READ, EVIDENCE_SUBMIT}),
+    "write": frozenset({TICKETS_READ, TICKETS_PROPOSE, TICKETS_PRIORITY, EVIDENCE_SUBMIT, TICKETS_WRITE}),
+}
 
 
 def grants_path() -> Path:
@@ -93,12 +104,13 @@ class Grant:
     scope: str
     operations: frozenset[str]
     expires_at: float | None = None
+    tenant: str | None = None
 
     @classmethod
     def parse(cls, raw: Any) -> Grant:
         if not isinstance(raw, dict):
             raise ValueError("grant must be an object")
-        unknown = set(raw) - {"iss", "sub", "scope", "operations", "expires_at"}
+        unknown = set(raw) - {"iss", "sub", "scope", "operations", "expires_at", "tenant"}
         if unknown:
             raise ValueError(f"unknown grant fields: {sorted(unknown)}")
         operations = raw.get("operations")
@@ -116,12 +128,14 @@ class Grant:
             if moment.tzinfo is None:
                 raise ValueError("expires_at must include a time zone")
             expires_at = moment.timestamp()
+        tenant = _required_text(raw, "tenant") if raw.get("tenant") is not None else None
         return cls(
             issuer=_required_text(raw, "iss").rstrip("/"),
             subject=_required_text(raw, "sub"),
             scope=scope,
             operations=frozenset(operations),
             expires_at=expires_at,
+            tenant=tenant,
         )
 
 
@@ -161,10 +175,144 @@ class Access:
 LOCAL_OPERATOR = Access(unrestricted=True)
 
 
+def _origin(parts: Any) -> str | None:
+    scheme = (parts.scheme or "").lower()
+    host = (parts.hostname or "").lower()
+    if scheme not in {"http", "https"} or not host or parts.username is not None or parts.password is not None:
+        return None
+    try:
+        port = parts.port
+    except ValueError:
+        return None
+    if port is None or (scheme == "https" and port == 443) or (scheme == "http" and port == 80):
+        return f"{scheme}://{host}"
+    return f"{scheme}://{host}:{port}"
+
+
+def _parse_resource_scope(uri: str, *, base_url: str | None, allow_api_root: bool) -> str | None:
+    """Resolve an RFC 8707 resource URI to a canonical project scope, or None for API root."""
+    if not uri or "\\" in uri or _CONTROL_OR_QUERY_RE.search(uri):
+        raise _forbidden("Invalid token resource URI")
+    parts = urlsplit(uri)
+    origin = _origin(parts)
+    if origin is None:
+        raise _forbidden("Invalid token resource origin")
+    if base_url is not None:
+        base_origin = _origin(urlsplit(base_url))
+        if base_origin is None or origin != base_origin:
+            raise _forbidden("Token resource origin does not match this server")
+    path = parts.path.rstrip("/")
+    if allow_api_root and path in {"", "/v1", "/api/v1"}:
+        return None
+    target: str | None = None
+    for prefix in ("/api/v1/projects/", "/v1/projects/"):
+        if path.startswith(prefix):
+            target = path[len(prefix) :]
+            break
+    if target is None:
+        raise _forbidden("Token resource URI does not name a project")
+    for suffix in ("/tickets", "/processes"):
+        if target.endswith(suffix):
+            target = target[: -len(suffix)]
+            break
+    if not target or "/." in f"/{target}" or "//" in target:
+        raise _forbidden("Invalid token resource project path")
+    try:
+        return project_scope(target)
+    except (ScopeError, ValueError):
+        raise _forbidden("Token resource project is not a valid scope") from None
+
+
+def _narrow_by_resource(
+    grants: tuple[Grant, ...], claims: Mapping[str, Any], *, base_url: str | None
+) -> tuple[Grant, ...]:
+    if "resource" not in claims or claims["resource"] is None:
+        return grants
+    raw = claims["resource"]
+    if not isinstance(raw, str):
+        raise _forbidden("Token resource claim must be a string")
+    target_scope = _parse_resource_scope(raw.strip(), base_url=base_url, allow_api_root=True)
+    if target_scope is None:
+        return grants
+    return tuple(grant for grant in grants if grant.scope == target_scope)
+
+
+def _detail_matches_scope(entry: Mapping[str, Any], target_scope: str, *, base_url: str | None) -> bool:
+    if "project" in entry:
+        project = entry.get("project")
+        if not isinstance(project, str) or not project.strip():
+            return False
+        try:
+            return project_scope(project.strip()) == target_scope
+        except (ScopeError, ValueError):
+            return False
+    locations = entry.get("locations")
+    if not isinstance(locations, list) or not locations:
+        return False
+    for loc in locations:
+        if not isinstance(loc, str):
+            continue
+        try:
+            if _parse_resource_scope(loc.strip(), base_url=base_url, allow_api_root=False) == target_scope:
+                return True
+        except PersonAuthError:
+            continue
+    return False
+
+
+def _narrow_by_authorization_details(
+    grants: tuple[Grant, ...], claims: Mapping[str, Any], *, base_url: str | None
+) -> tuple[Grant, ...]:
+    if "authorization_details" not in claims or claims["authorization_details"] is None:
+        return grants
+    details = claims["authorization_details"]
+    if not isinstance(details, list) or not details:
+        raise _forbidden("Token authorization_details must be a non-empty list")
+    narrowed: list[Grant] = []
+    for grant in grants:
+        allowed_ops: set[str] = set()
+        for entry in details:
+            if not isinstance(entry, Mapping):
+                continue
+            if not _detail_matches_scope(entry, grant.scope, base_url=base_url):
+                continue
+            actions = entry.get("actions")
+            if not isinstance(actions, list) or not actions:
+                continue
+            for action in actions:
+                if not isinstance(action, str):
+                    continue
+                if action in _SHORTHAND_ACTIONS:
+                    allowed_ops.update(_SHORTHAND_ACTIONS[action])
+                elif action in OPERATIONS:
+                    allowed_ops.add(action)
+        ops = grant.operations & allowed_ops
+        if ops:
+            narrowed.append(
+                Grant(
+                    issuer=grant.issuer,
+                    subject=grant.subject,
+                    scope=grant.scope,
+                    operations=ops,
+                    expires_at=grant.expires_at,
+                    tenant=grant.tenant,
+                )
+            )
+    return tuple(narrowed)
+
+
 class AccessPolicy:
-    def __init__(self, path: str | Path | None = None, *, now: Callable[[], float] = time.time) -> None:
+    def __init__(
+        self,
+        path: str | Path | None = None,
+        *,
+        now: Callable[[], float] = time.time,
+        base_url: str | None = None,
+    ) -> None:
         self.path = Path(path).expanduser() if path else grants_path()
         self.now = now
+        raw_base = base_url if base_url is not None else os.environ.get("TASKINITY_PUBLIC_URL", "")
+        self.base_url = raw_base.strip().rstrip("/") or None
 
     def _load(self) -> tuple[str, frozenset[str], tuple[Grant, ...]]:
         try:
@@ -206,16 +354,18 @@ class AccessPolicy:
         if isinstance(expires, bool) or not isinstance(expires, (int, float)) or expires <= now:
             raise _invalid("Token has expired")
 
-        return Access(
-            subject=subject,
-            grants=tuple(
-                grant
-                for grant in grants
-                if grant.issuer == issuer
-                and grant.subject == subject
-                and (grant.expires_at is None or grant.expires_at > now)
-            ),
+        token_tenant = claims.get("tenant")
+        active = tuple(
+            grant
+            for grant in grants
+            if grant.issuer == issuer
+            and grant.subject == subject
+            and (grant.expires_at is None or grant.expires_at > now)
+            and (grant.tenant is None or (isinstance(token_tenant, str) and token_tenant == grant.tenant))
         )
+        active = _narrow_by_resource(active, claims, base_url=self.base_url)
+        active = _narrow_by_authorization_details(active, claims, base_url=self.base_url)
+        return Access(subject=subject, grants=active)
 
 
 def patch_operations(body: Mapping[str, Any]) -> set[str]:
