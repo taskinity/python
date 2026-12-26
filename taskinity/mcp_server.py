@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 from typing import Any, TextIO
 
+from . import __version__
 from .layout import (
     assert_within_root,
     init_project,
@@ -335,7 +336,7 @@ class TaskinityMCPServer:
                 "result": {
                     "protocolVersion": "2024-11-05",
                     "capabilities": {"tools": {}, "resources": {}},
-                    "serverInfo": {"name": "taskinity", "version": "0.3.0"},
+                    "serverInfo": {"name": "taskinity", "version": __version__},
                 },
             }
 
