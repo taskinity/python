@@ -24,9 +24,10 @@ class UriBusTransparencyTests(unittest.TestCase):
         self.assertFalse(data["autonomyBoundaries"]["busGrantsMergeAuthority"])
 
         wellman_root = Path("/home/tom/github/wellmanifest/wellman")
-        if wellman_root.is_dir():
-            if str(wellman_root) not in sys.path:
-                sys.path.insert(0, str(wellman_root))
+        wellman_src = wellman_root / "src" if (wellman_root / "src" / "wellman").is_dir() else wellman_root
+        if (wellman_src / "wellman").is_dir():
+            if str(wellman_src) not in sys.path:
+                sys.path.insert(0, str(wellman_src))
             from wellman.uribus_check import validate_uribus_autonomy_profile  # type: ignore
 
             findings = validate_uribus_autonomy_profile(repo_root)
