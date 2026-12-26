@@ -27,6 +27,8 @@ Taskinity achieves its mission through:
 - [Examples](./examples/README.md) - Ready-to-use flow examples
 - [FAQ](./docs/faq.md) - Frequently asked questions
 - [Troubleshooting](./docs/troubleshooting.md) - Help with solving problems
+- [Documentation Index](./docs/README.md) - Index of guides and standards contracts
+- [Error Catalog](./errors/README.md) - Structured JSON error codes (`wellmanifest/logs`)
 
 ## Table of Contents
 

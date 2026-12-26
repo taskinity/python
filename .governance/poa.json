@@ -1,0 +1,32 @@
+{
+  "schema": "poa.process/v1",
+  "process_ref": "poa://taskinity.python/process/package-verify/v1",
+  "title": "Verify taskinity Python package tests and static checks",
+  "owner": "service:taskinity-python",
+  "input_schema_ref": "schema://taskinity.python/package-verify/input/v1",
+  "output_schema_ref": "schema://taskinity.python/package-verify/output/v1",
+  "policy_refs": [
+    "policy://taskinity.python/governance/read-only-check/v1"
+  ],
+  "steps": [
+    {
+      "id": "verify-package",
+      "capability_ref": "capability://taskinity.python/package/check/v1",
+      "kind": "query",
+      "effects": [
+        "read_data"
+      ],
+      "depends_on": [],
+      "requires_approval": false,
+      "timeout_seconds": 60,
+      "max_attempts": 1,
+      "idempotency": "read_only",
+      "verification": [
+        {
+          "capability_ref": "capability://taskinity.python/package/verify-output/v1",
+          "expectation_schema_ref": "schema://taskinity.python/package/pass/v1"
+        }
+      ]
+    }
+  ]
+}
