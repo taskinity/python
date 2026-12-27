@@ -300,3 +300,98 @@ def test_remote_preserves_native_revision_and_updated_at():
     legacy_ticket = client.get_ticket(MINE, "legacy")
     assert legacy_ticket is not None
     assert "native_revision" not in legacy_ticket and "updated_at" not in legacy_ticket
+
+
+def test_ticket_receipts_includes_sanitized_planfile_evidence_events(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    import taskinity.planfile_bridge as bridge
+
+    stamp = "2026-12-27T07:10:00Z"
+    ev_dir = tmp_path / ".planfile" / "evidence"
+    ev_dir.mkdir(parents=True)
+    ev_file = ev_dir / "PLF-100.jsonl"
+    secret_marker = "do-not-expose-payload-value"
+    ev_file.write_text(
+        "\n".join(
+            [
+                json.dumps(
+                    {
+                        "timestamp": stamp,
+                        "actor": "agent:validator",
+                        "collection": "evidence",
+                        "idempotency_key": "k-1",
+                        "reason": "proof_recorded",
+                        "evidence": {"payload": secret_marker},
+                        "notes": [secret_marker],
+                    }
+                ),
+                json.dumps(
+                    {
+                        "timestamp": "2026-12-27T07:11:00Z",
+                        "actor": "agent:runner",
+                        "collection": "execution_events",
+                        "reason": "ignored",
+                    }
+                ),
+                "{bad-json",
+                "[]",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    fake_ticket = SimpleNamespace(
+        updated_at=stamp,
+        history=[
+            {
+                "timestamp": "2026-12-27T07:00:00Z",
+                "actor": "personauth:u1",
+                "action": "update",
+                "changes": ["priority"],
+                "value": secret_marker,
+            }
+        ],
+    )
+
+    class FakePlanfile:
+        def get_ticket(self, ticket_id):
+            return fake_ticket if ticket_id in {"PLF-100", "../bad"} else None
+
+    monkeypatch.setattr(bridge, "_open_real_planfile", lambda _pdir: FakePlanfile())
+
+    res = bridge.ticket_receipts(tmp_path, "PLF-100")
+    assert res == {
+        "revision": stamp,
+        "updated_at": stamp,
+        "native_revision": stamp,
+        "receipts": [
+            {
+                "timestamp": "2026-12-27T07:00:00Z",
+                "actor": "personauth:u1",
+                "action": "update",
+                "changes": ["priority"],
+            },
+            {
+                "timestamp": stamp,
+                "actor": "agent:validator",
+                "collection": "evidence",
+                "idempotency_key": "k-1",
+                "reason": "proof_recorded",
+            },
+        ],
+    }
+    assert secret_marker not in json.dumps(res)
+
+    assert bridge.ticket_receipts(tmp_path, "../bad")["receipts"] == [
+        {
+            "timestamp": "2026-12-27T07:00:00Z",
+            "actor": "personauth:u1",
+            "action": "update",
+            "changes": ["priority"],
+        }
+    ]
+
+    link_file = ev_dir / "PLF-LINK.jsonl"
+    link_file.symlink_to(ev_file)
+    assert bridge._read_evidence_events(tmp_path, "PLF-LINK") == []

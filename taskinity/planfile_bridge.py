@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import threading
 from contextlib import contextmanager
@@ -240,21 +241,72 @@ def get_ticket(project_dir: str | Path, ticket_id: str) -> dict[str, Any] | None
     return None
 
 
+_EVIDENCE_TICKET_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
+_EVIDENCE_RECEIPT_FIELDS = ("timestamp", "actor", "collection", "idempotency_key", "reason")
+
+
+def _read_evidence_events(project_dir: Path, ticket_id: str) -> list[dict[str, Any]]:
+    """Read valid JSONL evidence events from `.planfile/evidence/<ticket_id>.jsonl`."""
+    if _EVIDENCE_TICKET_ID_RE.fullmatch(ticket_id) is None:
+        return []
+    path = project_dir / ".planfile" / "evidence" / f"{ticket_id}.jsonl"
+    if path.is_symlink() or not path.is_file():
+        return []
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+    events: list[dict[str, Any]] = []
+    for line in lines:
+        if not line.strip():
+            continue
+        try:
+            decoded = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(decoded, dict):
+            events.append(decoded)
+    return events
+
+
+def _sanitize_evidence_receipts(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep secret-free metadata for non-execution evidence journal events."""
+    receipts: list[dict[str, Any]] = []
+    for entry in events:
+        collection = entry.get("collection")
+        if not isinstance(collection, str) or collection == "" or collection == "execution_events":
+            continue
+        clean = {key: entry[key] for key in _EVIDENCE_RECEIPT_FIELDS if key in entry}
+        if clean:
+            receipts.append(clean)
+    return receipts
+
+
 def ticket_receipts(project_dir: str | Path, ticket_id: str) -> dict[str, Any] | None:
     """Recorded changes of a ticket: who, when and which fields, without the values."""
     pdir = Path(project_dir)
+    fields = ("timestamp", "actor", "action", "changes", "reason")
     pf = _open_real_planfile(pdir)
     if pf is not None:
         ticket = pf.get_ticket(ticket_id)
         if ticket is None:
             return None
         revision, history = _native_revision(ticket), list(ticket.history or [])
-    else:
-        row = next((row for row in _load_json_store(pdir).get("tickets", []) if str(row.get("id")) == ticket_id), None)
-        if row is None:
-            return None
-        revision, history = _plain_revision(row.get("revision")), list(row.get("history") or [])
-    fields = ("timestamp", "actor", "action", "changes", "reason")
+        history_receipts = [{key: entry[key] for key in fields if key in entry} for entry in history]
+        evidence_receipts = _sanitize_evidence_receipts(_read_evidence_events(pdir, ticket_id))
+        return {
+            "revision": revision,
+            "updated_at": revision,
+            "native_revision": revision or None,
+            "receipts": [*history_receipts, *evidence_receipts],
+        }
+    row = next(
+        (row for row in _load_json_store(pdir).get("tickets", []) if str(row.get("id")) == ticket_id),
+        None,
+    )
+    if row is None:
+        return None
+    revision, history = _plain_revision(row.get("revision")), list(row.get("history") or [])
     return {
         "revision": revision,
         "receipts": [{key: entry[key] for key in fields if key in entry} for entry in history],
