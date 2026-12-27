@@ -175,7 +175,12 @@ class TaskinityRemoteClient:
         payload = self._request("GET", self._tickets_path(project, ticket_id) + "/receipts")
         if not isinstance(payload.get("receipts"), list):
             raise RemoteAPIError("The API response has no receipt list", error="invalid_response")
-        return {"revision": payload.get("revision"), "receipts": payload["receipts"]}
+        result: dict[str, Any] = {"revision": payload.get("revision"), "receipts": payload["receipts"]}
+        if "native_revision" in payload:
+            result["native_revision"] = payload["native_revision"]
+        if "updated_at" in payload:
+            result["updated_at"] = payload["updated_at"]
+        return result
 
     def create_ticket(self, project: str, *, title: str, **fields: Any) -> tuple[dict[str, Any], bool]:
         body = {"title": title, **{k: v for k, v in fields.items() if v is not None}}

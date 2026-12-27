@@ -249,14 +249,21 @@ def ticket_receipts(project_dir: str | Path, ticket_id: str) -> dict[str, Any] |
         if ticket is None:
             return None
         revision, history = _native_revision(ticket), list(ticket.history or [])
+        updated_at: str = revision
+        native_revision: str | None = revision or None
     else:
         row = next((row for row in _load_json_store(pdir).get("tickets", []) if str(row.get("id")) == ticket_id), None)
         if row is None:
             return None
         revision, history = _plain_revision(row.get("revision")), list(row.get("history") or [])
+        updated_at = str(row.get("updated_at") or "")
+        raw_native = row.get("native_revision")
+        native_revision = str(raw_native) if raw_native else (updated_at or None)
     fields = ("timestamp", "actor", "action", "changes", "reason")
     return {
         "revision": revision,
+        "updated_at": updated_at,
+        "native_revision": native_revision,
         "receipts": [{key: entry[key] for key in fields if key in entry} for entry in history],
     }
 

@@ -194,3 +194,40 @@ def test_planfile_can_be_required_for_every_project(tmp_path, monkeypatch):
     monkeypatch.setenv("TASKINITY_REQUIRE_PLANFILE", "1")
     with pytest.raises(PlanfileUnavailableError):
         create_ticket(tmp_path, title="x")
+
+
+def test_receipts_and_remote_client_preserve_native_revision(project):
+    ticket = new(project)
+    receipt = store.ticket_receipts(project, ticket["id"])
+    assert receipt is not None
+    assert "native_revision" in receipt and "updated_at" in receipt
+    assert receipt["revision"] == ticket["revision"]
+    if isinstance(ticket["revision"], str):
+        assert receipt["native_revision"] == ticket["revision"]
+        assert receipt["updated_at"] == ticket["revision"]
+
+    from taskinity.remote import TaskinityRemoteClient
+
+    ts = "2026-12-27T06:00:00Z"
+    client = TaskinityRemoteClient("https://api.taskinity.com/v1", token="tok")
+    client._request = lambda method, path, body=None: (  # type: ignore[method-assign]
+        {
+            "revision": 1,
+            "native_revision": ts,
+            "updated_at": ts,
+            "receipts": [{"timestamp": ts, "actor": "u1"}],
+        }
+        if path.endswith("/receipts")
+        else {"revision": 1, "receipts": []}
+    )
+    assert client.receipts(PROJECT, "PLF-1") == {
+        "revision": 1,
+        "native_revision": ts,
+        "updated_at": ts,
+        "receipts": [{"timestamp": ts, "actor": "u1"}],
+    }
+    client._request = lambda method, path, body=None: {  # type: ignore[method-assign]
+        "revision": 2,
+        "receipts": [],
+    }
+    assert client.receipts(PROJECT, "PLF-1") == {"revision": 2, "receipts": []}
