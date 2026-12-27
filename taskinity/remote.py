@@ -137,6 +137,9 @@ class TaskinityRemoteClient:
         if not isinstance(ticket, dict) or not _TICKET_ID_RE.fullmatch(str(ticket.get("id") or "")):
             raise RemoteAPIError("The API returned a ticket without a valid ID", error="invalid_response")
         normalized = _normalize_ticket(ticket)
+        for key in ("native_revision", "updated_at"):
+            if key in ticket and ticket[key] is not None:
+                normalized[key] = ticket[key]
         return normalized
 
     def health(self) -> dict[str, Any]:
@@ -175,7 +178,14 @@ class TaskinityRemoteClient:
         payload = self._request("GET", self._tickets_path(project, ticket_id) + "/receipts")
         if not isinstance(payload.get("receipts"), list):
             raise RemoteAPIError("The API response has no receipt list", error="invalid_response")
-        return {"revision": payload.get("revision"), "receipts": payload["receipts"]}
+        result: dict[str, Any] = {
+            "revision": payload.get("revision"),
+            "receipts": payload["receipts"],
+        }
+        for key in ("native_revision", "updated_at"):
+            if key in payload and payload[key] is not None:
+                result[key] = payload[key]
+        return result
 
     def create_ticket(self, project: str, *, title: str, **fields: Any) -> tuple[dict[str, Any], bool]:
         body = {"title": title, **{k: v for k, v in fields.items() if v is not None}}

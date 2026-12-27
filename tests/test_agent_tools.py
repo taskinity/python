@@ -248,3 +248,55 @@ def test_mcp_and_command_line_give_the_same_answer(api, capsys):
     output = capsys.readouterr()
     assert json.loads(output.err)["error"] == "revision_conflict"
     assert TOKEN not in output.err
+
+
+def test_remote_preserves_native_revision_and_updated_at():
+    from taskinity.agent_tools import call_agent_tool
+    from taskinity.remote import TaskinityRemoteClient
+
+    stamp = "2026-12-26T21:16:30.654321Z"
+    responses = {
+        "/receipts": {
+            "revision": 1,
+            "native_revision": stamp,
+            "updated_at": stamp,
+            "receipts": [{"actor": "agent:validator", "reason": "proof_recorded"}],
+        },
+        "/PLF-SH1": {
+            "ticket": {
+                "id": "PLF-SH1",
+                "title": "Sharded",
+                "revision": 1,
+                "native_revision": stamp,
+                "updated_at": stamp,
+            }
+        },
+        "/legacy/receipts": {"revision": 3, "receipts": []},
+        "/legacy": {"ticket": {"id": "PLF-LEG", "title": "Legacy", "revision": 3}},
+    }
+
+    def transport(method, url, headers, body):
+        assert method == "GET"
+        for suffix in ("/legacy/receipts", "/receipts", "/legacy", "/PLF-SH1"):
+            if url.endswith(suffix):
+                return 200, json.dumps(responses[suffix]).encode("utf-8")
+        return 404, b'{"error":"ticket_not_found"}'
+
+    client = TaskinityRemoteClient("https://example.invalid", transport=transport)
+    receipt = call_agent_tool(client, "read_receipt", {"project": MINE, "ticket_id": "PLF-SH1"})
+    assert receipt["revision"] == 1
+    assert receipt["native_revision"] == stamp
+    assert receipt["updated_at"] == stamp
+    assert len(receipt["receipts"]) == 1
+
+    ticket = client.get_ticket(MINE, "PLF-SH1")
+    assert ticket is not None
+    assert ticket["revision"] == 1
+    assert ticket["native_revision"] == stamp
+    assert ticket["updated_at"] == stamp
+
+    legacy_receipt = client.receipts(MINE, "legacy")
+    assert legacy_receipt == {"revision": 3, "receipts": []}
+    legacy_ticket = client.get_ticket(MINE, "legacy")
+    assert legacy_ticket is not None
+    assert "native_revision" not in legacy_ticket and "updated_at" not in legacy_ticket
