@@ -125,7 +125,7 @@ python3 scripts/device_sign_in_pilot.py --portal <katalog personauth/personauth-
 Pilot uruchamia prawdziwy portal, CLI i REST z tymczasową bazą. Sprawdza jednorazowe zatwierdzenie, odstęp między
 pytaniami, wydawcę i klienta w tokenie, dostęp tylko do odczytu, odmowę, cofnięcie i wygaśnięcie.
 
-### Pięć operacji dla agenta chmurowego
+### Sześć operacji dla agenta chmurowego
 
 Agent dostaje tylko te operacje. Działają tak samo przez MCP i z wiersza poleceń, bo obie drogi wysyłają to samo
 żądanie do REST API. O dostępie decyduje serwer.
@@ -136,6 +136,7 @@ Agent dostaje tylko te operacje. Działają tak samo przez MCP i z wiersza polec
 | `propose_priority` | `tickets.priority` | zmienia priorytet czekającego zadania; wymaga `expected_revision` z odczytu |
 | `record_gap` | `evidence.submit` | dopisuje do zadania pytanie o brakujący fakt |
 | `read_receipt` | `tickets.read` | podaje, kto, kiedy i które pola zmienił |
+| `read_evidence` | `tickets.read` | podaje dowody w kolejności zapisu; z `cursor` tylko te dopisane później |
 
 ```bash
 taskinity mcp --agent --api-url http://127.0.0.1:8765     # serwer MCP (stdio) tylko z tymi operacjami
@@ -148,6 +149,21 @@ Agent nie może tą drogą uruchomić zadania, zmienić jego statusu ani wykonaw
 sprzed tej wersji w projektach bez pakietu `planfile` nie mają potwierdzeń. `read_receipt` działa z `taskinity rest`;
 publiczne `api.taskinity.com` nie ma jeszcze tej ścieżki. MCP działa lokalnie przez stdio: usługa w chmurze, która
 nie potrafi uruchomić lokalnego procesu, potrzebuje osobnego, uzgodnionego połączenia.
+
+#### Wznawianie odczytu dowodów
+
+`read_evidence` (REST: `GET …/tickets/{id}/evidence?cursor=…&limit=1..200`) zwraca `receipts`, `cursor` i `has_more`.
+Zachowaj `cursor` i podaj go następnym razem, żeby dostać tylko nowe wpisy. Gdy `has_more` ma wartość `true`, od razu
+pobierz kolejną stronę. Kursor tworzy i sprawdza Planfile; nie odczytuj go ani nie zmieniaj.
+
+| Odpowiedź | Znaczenie |
+|---|---|
+| `409 ticket_evidence_cursor_expired` | zapisane wcześniej dowody się zmieniły; wyjaśnij to, zanim zaczniesz od początku |
+| `409 ticket_evidence_cursor_scope_mismatch` | kursor pochodzi z innego zadania lub magazynu |
+| `422 ticket_evidence_cursor_invalid` | kursor jest pusty lub uszkodzony |
+| `501 evidence_pages_unsupported` | projekt nie używa Planfile albo Planfile jest starszy niż 0.1.132 |
+
+Strona zawiera tylko dowody. Zmiany pól zadania i wspólną historię według czasu nadal podaje `read_receipt`.
 
 ### Równoległe zmiany zadania
 

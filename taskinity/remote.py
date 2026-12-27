@@ -187,6 +187,23 @@ class TaskinityRemoteClient:
                 result[key] = payload[key]
         return result
 
+    def evidence_page(
+        self, project: str, ticket_id: str, *, cursor: str | None = None, limit: int | None = None
+    ) -> dict[str, Any]:
+        """Evidence recorded after ``cursor``, in journal order, and the cursor to continue from."""
+        query = urlencode({k: v for k, v in {"cursor": cursor, "limit": limit}.items() if v is not None})
+        payload = self._request(
+            "GET", self._tickets_path(project, ticket_id) + "/evidence" + (f"?{query}" if query else "")
+        )
+        page = {key: payload.get(key) for key in ("receipts", "cursor", "has_more")}
+        if (
+            not isinstance(page["receipts"], list)
+            or not isinstance(page["has_more"], bool)
+            or not (isinstance(page["cursor"], str) and page["cursor"])
+        ):
+            raise RemoteAPIError("The API response is not an evidence page", error="invalid_response")
+        return page
+
     def create_ticket(self, project: str, *, title: str, **fields: Any) -> tuple[dict[str, Any], bool]:
         body = {"title": title, **{k: v for k, v in fields.items() if v is not None}}
         payload = self._request("POST", self._tickets_path(project), body)
