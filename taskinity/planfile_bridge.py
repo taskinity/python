@@ -19,6 +19,9 @@ from .platforms import PLATFORMS, resolve_platform_specs
 ACTIVE_STATUSES = frozenset({"in_progress"})
 TERMINAL_STATUSES = frozenset({"done", "failed", "canceled", "cancelled"})
 ACTIVE_EXECUTION = frozenset({"claimed", "running"})
+# The same values as in the public gateway.
+STATUSES = ("open", "in_progress", "review", "done", "blocked", "canceled", "failed")
+PRIORITIES = ("critical", "high", "normal", "medium", "low")
 
 
 class PlanfileUnavailableError(RuntimeError):
@@ -398,6 +401,7 @@ def create_ticket(
     dedupe_key: str | None = None,
 ) -> tuple[dict[str, Any], bool]:
     pdir = Path(project_dir)
+    priority = _choice("priority", priority, PRIORITIES) or "normal"
     clean_labels = list(labels or [])
     if dedupe_key:
         dedupe_lbl = f"dedupe:{dedupe_key}"
@@ -466,6 +470,15 @@ def create_ticket(
         return _normalize_ticket(row), True
 
 
+def _choice(name: str, value: str | None, allowed: tuple[str, ...]) -> str | None:
+    """The value in lower case; a value that no reader understands is refused before anything is written."""
+    if value is None:
+        return None
+    if not isinstance(value, str) or value.strip().lower() not in allowed:
+        raise ValueError(f"{name} must be one of: {', '.join(allowed)}")
+    return value.strip().lower()
+
+
 def _check_reprioritizable(ticket: Mapping[str, Any]) -> None:
     if ticket["status"] in ACTIVE_STATUSES | TERMINAL_STATUSES or ticket["execution_state"] in ACTIVE_EXECUTION:
         raise TicketLockedError(
@@ -492,6 +505,8 @@ def update_ticket(
     ``only_waiting`` refuses a ticket that is being worked on or is closed.
     """
     pdir = Path(project_dir)
+    status = _choice("status", status, STATUSES)
+    priority = _choice("priority", priority, PRIORITIES)
     pf = _open_real_planfile(pdir)
     if pf is not None:
         return _update_native(
