@@ -16,12 +16,13 @@ from .test_access import MINE, OTHER
 from .test_agent_tools import THIRD, add, api, call, refused, row  # noqa: F401
 
 PAYLOAD = "do-not-expose-payload-value"
+# Only a Planfile project has an evidence journal; the JSON store is covered by the refusal test below.
+on_planfile = pytest.mark.parametrize("api", ["native"], indirect=True)
 
 
 @pytest.fixture
 def native(api):  # noqa: F811
-    if store._open_real_planfile(api.root / MINE) is None:
-        pytest.skip("this store has no evidence journal")
+    assert store._open_real_planfile(api.root / MINE) is not None
     return api
 
 
@@ -46,6 +47,7 @@ def where(ticket, project=MINE):
     return {"project": project, "ticket_id": ticket["id"]}
 
 
+@on_planfile
 def test_pages_cover_every_entry_once_and_resume_after_new_ones(native):
     ticket = add(native)
     record(native, ticket, "a", "b", "c", "d", "e")
@@ -64,6 +66,7 @@ def test_pages_cover_every_entry_once_and_resume_after_new_ones(native):
     assert keys(call("read_evidence", cursor=cursor, **where(ticket))) == ["f"]
 
 
+@on_planfile
 def test_reading_changes_nothing_and_field_changes_stay_in_receipts(native):
     ticket = add(native)
     record(native, ticket, "a")
@@ -72,6 +75,7 @@ def test_reading_changes_nothing_and_field_changes_stay_in_receipts(native):
     assert store.get_ticket(native.root / MINE, ticket["id"]) == before
 
 
+@on_planfile
 def test_cursor_of_another_ticket_or_a_changed_journal_is_refused(native):
     first, second = add(native), store.create_ticket(native.root / MINE, title="Second")[0]
     foreign = add(native, OTHER)
@@ -90,6 +94,7 @@ def test_cursor_of_another_ticket_or_a_changed_journal_is_refused(native):
     assert refused("read_evidence", cursor=cursor, **where(first)) == (409, "ticket_evidence_cursor_expired")
 
 
+@on_planfile
 def test_reading_needs_the_read_grant(native):
     ticket, hidden = add(native), add(native, THIRD)
     assert refused("read_evidence", **where(hidden, THIRD)) == (403, "insufficient_scope")
@@ -97,6 +102,7 @@ def test_reading_needs_the_read_grant(native):
     assert refused("read_evidence", **where(ticket)) == (403, "insufficient_scope")
 
 
+@on_planfile
 @pytest.mark.parametrize("limit", ["0", "201", "-1", "x", "", "1e2"])
 def test_limit_outside_the_range_is_refused(native, limit):
     ticket = add(native)
@@ -105,10 +111,12 @@ def test_limit_outside_the_range_is_refused(native, limit):
     assert error.value.status in {400, 422}
 
 
+@on_planfile
 def test_unknown_ticket_is_not_an_empty_page(native):
     assert refused("read_evidence", project=MINE, ticket_id="PLF-999") == (404, "ticket_not_found")
 
 
+@on_planfile
 def test_command_line_gives_the_same_answer(native, capsys):
     ticket = add(native)
     record(native, ticket, "a")
