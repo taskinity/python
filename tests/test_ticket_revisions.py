@@ -194,3 +194,27 @@ def test_planfile_can_be_required_for_every_project(tmp_path, monkeypatch):
     monkeypatch.setenv("TASKINITY_REQUIRE_PLANFILE", "1")
     with pytest.raises(PlanfileUnavailableError):
         create_ticket(tmp_path, title="x")
+
+
+@pytest.mark.parametrize("change", [{"priority": "banana"}, {"status": "banana"}, {"priority": 3}])
+def test_a_value_that_no_reader_understands_changes_nothing(project, change):
+    ticket = new(project)
+    with pytest.raises(ValueError, match="must be one of"):
+        update_ticket(project, ticket["id"], **change)
+    assert get_ticket(project, ticket["id"]) == ticket
+
+
+def test_a_new_ticket_needs_a_known_priority(project):
+    with pytest.raises(ValueError, match="must be one of"):
+        new(project, priority="banana")
+    assert list_tickets(project) == []
+    assert new(project, priority="High")["priority"] == "high"
+
+
+def test_a_patch_that_cannot_be_kept_is_refused(project, api):
+    api.allow("tickets.write", "evidence.submit", "tickets.priority")
+    ticket = new(project)
+    for body in ({}, {"note": ""}, {"note": "receipt", "request_id": "req-1"}):
+        status, answer = api(ticket["id"], body)
+        assert (status, answer["error"]) == (400, "bad_request")
+    assert get_ticket(project, ticket["id"]) == ticket

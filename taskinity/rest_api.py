@@ -375,6 +375,14 @@ class _Handler(BaseHTTPRequestHandler):
                     return
 
                 if ticket_id and self.command == "PATCH":
+                    if "request_id" in body:
+                        # Ignoring it would let a repeated request add the same note twice.
+                        raise ValueError(
+                            "This server cannot recognise a repeated request_id; send expected_revision instead"
+                        )
+                    fields = ("status", "priority", "title", "execution_state")
+                    if not body.get("note") and all(body.get(key) is None for key in fields):
+                        raise ValueError("There is nothing to change.")
                     updated = update_ticket(
                         pdir,
                         ticket_id,
