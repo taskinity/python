@@ -395,3 +395,79 @@ def test_ticket_receipts_includes_sanitized_planfile_evidence_events(tmp_path, m
     link_file = ev_dir / "PLF-LINK.jsonl"
     link_file.symlink_to(ev_file)
     assert bridge._read_evidence_events(tmp_path, "PLF-LINK") == []
+
+
+def test_ticket_receipts_sorted_globally_by_utc_instant(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    import taskinity.planfile_bridge as bridge
+
+    ev_dir = tmp_path / ".planfile" / "evidence"
+    ev_dir.mkdir(parents=True)
+    (ev_dir / "PLF-200.jsonl").write_text(
+        "\n".join(
+            [
+                json.dumps(
+                    {
+                        "timestamp": "2026-12-27T07:44:51.704448+00:00",
+                        "actor": "fixture",
+                        "collection": "evidence",
+                        "idempotency_key": "ev-mid",
+                        "reason": "middle proof",
+                    }
+                ),
+                json.dumps(
+                    {
+                        "timestamp": "2026-12-27T08:44:51Z",
+                        "actor": "fixture",
+                        "collection": "evidence",
+                        "idempotency_key": "ev-late-z",
+                        "reason": "late z proof",
+                    }
+                ),
+                json.dumps(
+                    {
+                        "actor": "fixture",
+                        "collection": "evidence",
+                        "idempotency_key": "ev-undated",
+                        "reason": "undated",
+                    }
+                ),
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    fake_ticket = SimpleNamespace(
+        updated_at="2026-12-27T08:44:51Z",
+        history=[
+            {
+                "timestamp": "2026-12-27T08:44:51.684624+01:00",
+                "actor": "fixture",
+                "action": "update",
+                "changes": ["priority"],
+                "reason": "first change",
+            },
+            {
+                "timestamp": "2026-12-27T07:44:51.717645+00:00",
+                "actor": "fixture",
+                "action": "update",
+                "changes": ["priority"],
+                "reason": "second change",
+            },
+        ],
+    )
+
+    class FakePlanfile:
+        def get_ticket(self, _ticket_id):
+            return fake_ticket
+
+    monkeypatch.setattr(bridge, "_open_real_planfile", lambda _pdir: FakePlanfile())
+    res = bridge.ticket_receipts(tmp_path, "PLF-200")
+    assert [r["reason"] for r in res["receipts"]] == [
+        "first change",
+        "middle proof",
+        "second change",
+        "late z proof",
+        "undated",
+    ]
