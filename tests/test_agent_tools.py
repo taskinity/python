@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A cloud agent gets five ticket operations, and the server decides on each of them."""
+"""A cloud agent gets six ticket operations, and the server decides on each of them."""
 
 from __future__ import annotations
 
@@ -217,6 +217,7 @@ def test_mcp_and_command_line_give_the_same_answer(api, capsys):
         "propose_priority",
         "record_gap",
         "read_receipt",
+        "read_evidence",
     ]
     assert mcp("resources/list")["result"]["resources"] == []
     assert "error" in mcp("resources/read", uri="taskinity://workspaces")

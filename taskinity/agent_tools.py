@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The five operations offered to a cloud agent, the same for MCP and the command line.
+"""The six operations offered to a cloud agent, the same for MCP and the command line.
 
 Every call goes through the Taskinity REST API with the agent's own PersonAuth token. The server decides what that
 token may do; this module only narrows what can be asked. It cannot run a ticket, choose an executor, change a status
@@ -82,6 +82,13 @@ AGENT_TOOLS: list[dict[str, Any]] = [
         "Read who changed a ticket, when and which fields.",
         {"project": _PROJECT, "ticket_id": _TICKET_ID},
     ),
+    _tool(
+        "read_evidence",
+        "Read the evidence recorded for a ticket, oldest first. Keep the returned cursor and pass it next time to get "
+        "only what is new. Repeat at once while has_more is true.",
+        {"project": _PROJECT, "ticket_id": _TICKET_ID},
+        {"cursor": {"type": "string", "description": "cursor from the previous read_evidence"}},
+    ),
 ]
 _SCHEMAS = {tool["name"]: tool["inputSchema"] for tool in AGENT_TOOLS}
 
@@ -115,6 +122,12 @@ def call_agent_tool(
             "ok": True,
             "ticket_id": ticket_id,
             **client.receipts(project, ticket_id),
+        }
+    if name == "read_evidence":
+        return {
+            "ok": True,
+            "ticket_id": ticket_id,
+            **client.evidence_page(project, ticket_id, cursor=args.get("cursor")),
         }
     if name == "get_ticket":
         ticket = client.get_ticket(project, ticket_id)

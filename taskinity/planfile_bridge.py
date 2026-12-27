@@ -29,6 +29,15 @@ class RevisionConflictError(RuntimeError):
     """The ticket changed after the caller read it."""
 
 
+class EvidencePageError(RuntimeError):
+    """Evidence cannot be read page by page. ``error`` is a stable code and ``status`` the HTTP status."""
+
+    def __init__(self, error: str, message: str, *, status: int) -> None:
+        super().__init__(message)
+        self.error = error
+        self.status = status
+
+
 class TicketLockedError(RuntimeError):
     """The ticket is being worked on or closed, so its priority must stay."""
 
@@ -348,6 +357,32 @@ def ticket_receipts(project_dir: str | Path, ticket_id: str) -> dict[str, Any] |
         "revision": revision,
         "receipts": [{key: entry[key] for key in fields if key in entry} for entry in history],
     }
+
+
+def ticket_evidence_page(
+    project_dir: str | Path, ticket_id: str, *, cursor: str | None = None, limit: int = 100
+) -> dict[str, Any] | None:
+    """Evidence of a ticket in the order it was recorded, starting after ``cursor``.
+
+    Planfile makes and checks the cursor. A store without that journal is refused, never read as "no evidence".
+    """
+    pf = _open_real_planfile(Path(project_dir))
+    read = getattr(getattr(pf, "store", None), "read_ticket_evidence_page", None)
+    if read is None:
+        raise EvidencePageError(
+            "evidence_pages_unsupported",
+            "Reading evidence page by page needs a planfile project and planfile 0.1.132 or newer",
+            status=501,
+        )
+    from planfile.core.evidence_cursor import EvidenceCursorError
+
+    try:
+        page = read(ticket_id, cursor=cursor, limit=limit)
+    except EvidenceCursorError as exc:
+        raise EvidencePageError(str(exc), str(exc), status=exc.status) from exc
+    if page is None:
+        return None
+    return {"receipts": list(page.receipts), "cursor": page.cursor, "has_more": page.has_more}
 
 
 def create_ticket(

@@ -35,6 +35,7 @@ from .layout import (
 from .oqllm_bridge import OQLLMClient, OQLLMError, plan_ticket_process
 from .personauth import PersonAuthError, verify_bearer_token
 from .planfile_bridge import (
+    EvidencePageError,
     PlanfileUnavailableError,
     RevisionConflictError,
     TicketLockedError,
@@ -43,6 +44,7 @@ from .planfile_bridge import (
     list_tickets,
     process_queue,
     sync_project,
+    ticket_evidence_page,
     ticket_receipts,
     update_ticket,
 )
@@ -50,7 +52,7 @@ from .platforms import list_platforms
 
 MAX_BODY = 1_048_576
 _PROJECT_SUBPATH_RE = re.compile(
-    r"^/api/v1/projects/(.+?)/(tickets(?:/([^/]+)(/receipts)?)?|sync|processes|oqllm/plan)$"
+    r"^/api/v1/projects/(.+?)/(tickets(?:/([^/]+)(/receipts|/evidence)?)?|sync|processes|oqllm/plan)$"
 )
 
 
@@ -83,6 +85,19 @@ def build_openapi_spec() -> dict[str, Any]:
             },
             "/api/v1/projects/{domain}/{org}/{project}/tickets/{ticket_id}/receipts": {
                 "get": {"summary": "Who changed a ticket, when and which fields"}
+            },
+            "/api/v1/projects/{domain}/{org}/{project}/tickets/{ticket_id}/evidence": {
+                "get": {
+                    "summary": "Recorded evidence of a ticket in journal order, resumable with a cursor",
+                    "parameters": [
+                        {"name": "cursor", "in": "query", "schema": {"type": "string", "maxLength": 512}},
+                        {
+                            "name": "limit",
+                            "in": "query",
+                            "schema": {"type": "integer", "minimum": 1, "maximum": 200, "default": 100},
+                        },
+                    ],
+                }
             },
             "/api/v1/projects/{domain}/{org}/{project}/sync": {
                 "post": {"summary": "Sync external ticketing platform with Planfile (defaults dry_run=true)"}
@@ -334,7 +349,17 @@ class _Handler(BaseHTTPRequestHandler):
                     if self.command != "GET":
                         self._reply(404, {"error": "not_found"})
                         return
-                    receipts = ticket_receipts(pdir, ticket_id)
+                    if m.group(4) == "/evidence":
+                        # A blank cursor is an error, not a request to start again.
+                        page = parse_qs(parsed.query, keep_blank_values=True)
+                        limit = page.get("limit", ["100"])[0]
+                        if not re.fullmatch(r"[0-9]{1,3}", limit):
+                            raise ValueError("limit must be a number from 1 to 200")
+                        receipts = ticket_evidence_page(
+                            pdir, ticket_id, cursor=page.get("cursor", [None])[0], limit=int(limit)
+                        )
+                    else:
+                        receipts = ticket_receipts(pdir, ticket_id)
                     if receipts is None:
                         self._reply(404, {"error": "ticket_not_found", "ticket_id": ticket_id})
                         return
@@ -401,6 +426,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._reply(exc.status or 401, {"error": exc.error or "unauthorized", "error_description": str(exc)})
         except OQLLMError as exc:
             self._reply(exc.status, {"error": "oqllm_error", "error_description": str(exc)})
+        except EvidencePageError as exc:
+            self._reply(exc.status, {"error": exc.error, "error_description": str(exc)})
         except RevisionConflictError as exc:
             self._reply(409, {"error": "revision_conflict", "error_description": str(exc)})
         except TicketLockedError as exc:
