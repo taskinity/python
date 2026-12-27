@@ -9,7 +9,7 @@ import re
 import subprocess
 import threading
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator, Mapping
 
@@ -243,6 +243,43 @@ def get_ticket(project_dir: str | Path, ticket_id: str) -> dict[str, Any] | None
 
 _EVIDENCE_TICKET_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
 _EVIDENCE_RECEIPT_FIELDS = ("timestamp", "actor", "collection", "idempotency_key", "reason")
+_ISO_INSTANT_RE = re.compile(
+    r"^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:?\d{2})$",
+    re.IGNORECASE,
+)
+_EPOCH = datetime(1970, 1, 1)
+
+
+def _parse_receipt_instant(value: Any) -> tuple[int, int] | None:
+    """Parse a timezone-aware ISO-8601 instant into exact (epoch_seconds, microseconds)."""
+    if not isinstance(value, str):
+        return None
+    match = _ISO_INSTANT_RE.fullmatch(value.strip())
+    if match is None:
+        return None
+    date_part, time_part, frac, tz = match.groups()
+    micros = int((frac or "").ljust(6, "0")[:6])
+    tz_norm = "+00:00" if tz.upper() == "Z" else (f"{tz[:3]}:{tz[3:]}" if ":" not in tz else tz)
+    try:
+        dt = datetime.fromisoformat(f"{date_part}T{time_part}{tz_norm}").astimezone(timezone.utc)
+    except ValueError:
+        return None
+    return ((dt.replace(tzinfo=None) - _EPOCH) // timedelta(seconds=1), micros)
+
+
+def _sort_receipts_chronologically(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Sort receipts stably by UTC event instant, placing undated entries last in source order."""
+    indexed = list(enumerate(entries))
+
+    def _key(pair: tuple[int, dict[str, Any]]) -> tuple[int, int, int, int]:
+        idx, item = pair
+        instant = _parse_receipt_instant(item.get("timestamp") or item.get("at"))
+        if instant is None:
+            return (1, 0, 0, idx)
+        return (0, instant[0], instant[1], idx)
+
+    indexed.sort(key=_key)
+    return [item for _, item in indexed]
 
 
 def _read_evidence_events(project_dir: Path, ticket_id: str) -> list[dict[str, Any]]:
@@ -298,7 +335,7 @@ def ticket_receipts(project_dir: str | Path, ticket_id: str) -> dict[str, Any] |
             "revision": revision,
             "updated_at": revision,
             "native_revision": revision or None,
-            "receipts": [*history_receipts, *evidence_receipts],
+            "receipts": _sort_receipts_chronologically([*history_receipts, *evidence_receipts]),
         }
     row = next(
         (row for row in _load_json_store(pdir).get("tickets", []) if str(row.get("id")) == ticket_id),
