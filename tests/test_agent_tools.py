@@ -282,7 +282,7 @@ def test_remote_preserves_native_revision_and_updated_at():
                 return 200, json.dumps(responses[suffix]).encode("utf-8")
         return 404, b'{"error":"ticket_not_found"}'
 
-    client = TaskinityRemoteClient("https://api.taskinity.com", token=TOKEN, transport=transport)
+    client = TaskinityRemoteClient("https://example.invalid", transport=transport)
     receipt = call_agent_tool(client, "read_receipt", {"project": MINE, "ticket_id": "PLF-SH1"})
     assert receipt["revision"] == 1
     assert receipt["native_revision"] == stamp
