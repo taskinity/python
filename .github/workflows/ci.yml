@@ -80,22 +80,4 @@ jobs:
         name: dist
         path: dist/
 
-  # Trusted Publishing: PyPI accepts the short-lived identity of this workflow,
-  # so no PyPI password is stored in GitHub. The publisher is configured at
-  # https://pypi.org/manage/project/taskinity/settings/publishing/ for this
-  # repository and the file name ci.yml. Renaming this file breaks publishing.
-  publish-pypi:
-    needs: build
-    runs-on: ubuntu-latest
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    permissions:
-      id-token: write
-
-    steps:
-    - name: Download build artifacts
-      uses: actions/download-artifact@v4
-      with:
-        name: dist
-        path: dist/
-    - name: Publish to PyPI
-      uses: pypa/gh-action-pypi-publish@release/v1
+# This workflow does not upload to PyPI. Releases are published with `goal -a`.
