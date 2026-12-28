@@ -8,7 +8,7 @@ Provides:
 - Legacy Flow DSL decorators, visualization, scheduling, and parallel execution (when optional extras are installed)
 """
 
-__version__ = "0.4.4"
+__version__ = "0.4.5"
 
 # Zero-dependency platform modules
 from taskinity.layout import (  # noqa: F401
