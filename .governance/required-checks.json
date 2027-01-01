@@ -1,0 +1,31 @@
+{
+  "repository": "taskinity/python",
+  "requiredChecks": [
+    {
+      "name": "test (3.10)",
+      "workflowFile": ".github/workflows/ci.yml"
+    },
+    {
+      "name": "test (3.11)",
+      "workflowFile": ".github/workflows/ci.yml"
+    },
+    {
+      "name": "test (3.12)",
+      "workflowFile": ".github/workflows/ci.yml"
+    },
+    {
+      "name": "test (3.13)",
+      "workflowFile": ".github/workflows/ci.yml"
+    },
+    {
+      "name": "governance / remote lifecycle",
+      "workflowFile": ".github/workflows/new-project-governance.yml"
+    },
+    {
+      "name": "governance / enforce",
+      "workflowFile": ".github/workflows/new-project-governance.yml"
+    }
+  ],
+  "schema": "new-project.required-checks/v1",
+  "version": 1
+}
