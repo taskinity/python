@@ -179,3 +179,15 @@ cython_debug/
 .pypirc
 
 .worktrees/
+
+# Repository-local worktrees and operational state
+/.worktrees/
+/.subactor/leases/
+/.subactor/sessions/
+/.subactor/recovery/
+/.subactor/receipts/
+/.subactor/cache/
+/.subactor/snapshots/
+
+# Explicit first-bootstrap payload leaves
+!/.cache

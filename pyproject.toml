@@ -51,7 +51,14 @@ ecosys-deploy-cert = "taskinity.deploy_cert:main"
 requires = ["poetry-core>=1.0.0"]
 build-backend = "poetry.core.masonry.api"
 
+[tool.wellmanifest]
+standard = "0.20.192"
+revision = "b29554389ba633e16f59b988178a98a5dcc9c2ff"
+gate = "project/governance-check.sh"
+
 [tool.pytest.ini_options]
+addopts = "-p wellmanifest_governance"
+pythonpath = ["."]
 testpaths = ["tests"]
 python_files = "test_*.py"
 python_functions = "test_*"
@@ -59,12 +66,59 @@ python_classes = "Test*"
 
 [tool.black]
 line-length = 120
-extend-exclude = "taskinity/_vendor/"
+# The adoption lock verifies the exact bytes of these upstream modules.
+# Keep project files and any new modules subject to the normal format checks.
+extend-exclude = '''
+taskinity/_vendor/
+| ^/wellmanifest_governance\.py$
+| ^/\.governance/(
+     agent_host_check|bootstrap_adoption_split|bootstrap_packaging_scope
+    |branch_intent_reconciliation|branch_lifecycle_check|change_lease_check
+    |check_required_checks|continuity_namespace|controller_store_compaction|decision_record
+    |generate_required_checks|governance_check|idle_takeover|legacy_terminal_retirement
+    |owner_handoff|policy_dsl_check|precommit_standard_update|prune_merged_worktrees
+    |remediation_intent|repository_policy|retire_ticket_branch|seed_baseline
+    |snapshot_allocation|snapshot_migration|standard_pack_check|terminal_lease_release
+    |ticket_activity|ticket_allocation|ticket_index_merge_driver|ticket_input
+    |ticket_recovery|ticket_restoration|ticket_storage|work_continuity|work_start_check
+    |workspace_lifecycle_check|worktree_guard|worktree_overlap_check|worktree_path_check
+  )\.py$
+'''
 
 [tool.isort]
 profile = "black"
 line_length = 120
-extend_skip_glob = ["taskinity/_vendor/*"]
+# Only imported modules with a pinned digest need their upstream import order.
+extend_skip_glob = [
+    "taskinity/_vendor/*",
+    ".governance/bootstrap_adoption_split.py",
+    ".governance/bootstrap_packaging_scope.py",
+    ".governance/branch_intent_reconciliation.py",
+    ".governance/branch_lifecycle_check.py",
+    ".governance/change_lease_check.py",
+    ".governance/continuity_namespace.py",
+    ".governance/controller_store_compaction.py",
+    ".governance/governance_check.py",
+    ".governance/legacy_terminal_retirement.py",
+    ".governance/owner_handoff.py",
+    ".governance/policy_dsl_check.py",
+    ".governance/precommit_standard_update.py",
+    ".governance/prune_merged_worktrees.py",
+    ".governance/remediation_intent.py",
+    ".governance/repository_policy.py",
+    ".governance/seed_baseline.py",
+    ".governance/snapshot_allocation.py",
+    ".governance/snapshot_migration.py",
+    ".governance/terminal_lease_release.py",
+    ".governance/ticket_allocation.py",
+    ".governance/ticket_input.py",
+    ".governance/ticket_recovery.py",
+    ".governance/ticket_restoration.py",
+    ".governance/ticket_storage.py",
+    ".governance/work_continuity.py",
+    ".governance/work_start_check.py",
+    ".governance/worktree_guard.py",
+]
 
 [tool.mypy]
 ignore_missing_imports = true
